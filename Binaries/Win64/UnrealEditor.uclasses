@@ -1,0 +1,25 @@
+{
+  "BuildId": "61469031",
+  "Modules": {
+    "NWS": {
+      "Classes": [
+        "NWSCharacter",
+        "NWSGameJoltSettings",
+        "NWSGameMode",
+        "NWSLobbyGameMode",
+        "NWSMultiplayerGameMode",
+        "NWSMultiplayerGameState",
+        "NWSNetworkSubsystem",
+        "NWSPartPickup",
+        "NWSPhonePanel",
+        "NWSPlayerController",
+        "NWSPlayerState",
+        "NWSProfileSave"
+      ],
+      "Structs": [],
+      "Enums": [],
+      "Delegates": [],
+      "ScriptNames": {}
+    }
+  }
+}
