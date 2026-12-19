@@ -272,7 +272,7 @@ void ANWSGameMode::BuildArenaInWorld(UWorld* World)
 		LightActorParameters);
 	if (Moon)
 	{
-		if (UDirectionalLightComponent* MoonComponent = Moon->GetComponent())
+		if (UDirectionalLightComponent* MoonComponent = Moon->FindComponentByClass<UDirectionalLightComponent>())
 		{
 			MoonComponent->SetMobility(EComponentMobility::Movable);
 			MoonComponent->SetIntensity(2.4f);
