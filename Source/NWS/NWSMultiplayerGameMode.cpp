@@ -196,7 +196,7 @@ void ANWSMultiplayerGameMode::StartMatchSetup()
 
 		PC->Possess(Character);
 		PC->SetControlRotation(SpawnTransform.Rotator());
-		Character->ApplyRole(RoleId, RoleId == TEXT("Killer") ? FString(TEXT("Sarmat")) : FString(TEXT("Alina")));
+		Character->ApplyRole(RoleId, RoleId == TEXT("Killer") ? FString(TEXT("Sarmat")) : FString(TEXT("Varya")));
 		PC->ClientBeginRoleReveal(RoleId);
 
 		UE_LOG(LogNWS, Log, TEXT("NWS NET: Role '%s' assigned to %s; character spawned at %s."),

@@ -175,6 +175,10 @@ void ANWSPlayerController::BeginPlay()
 		if (bStandalone)
 		{
 			ShowMainMenu();
+			if (FParse::Param(FCommandLine::Get(), TEXT("NWSDevAutoKiller")))
+			{
+				StartGameWithSelection(TEXT("Killer"), TEXT("Sarmat"));
+			}
 		}
 		else if (GetNetMode() == NM_ListenServer && GetWorld()->GetGameState<ANWSMultiplayerGameState>() == nullptr)
 		{

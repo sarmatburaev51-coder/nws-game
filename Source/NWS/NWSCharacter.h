@@ -15,7 +15,7 @@ class UStaticMeshComponent;
 struct FInputActionValue;
 
 /**
- * Player-controlled survivor (Quinn) or killer (Sarmat) with an over-the-shoulder
+ * Player-controlled survivor (Quinn / Varya) or killer (Sarmat) with an over-the-shoulder
  * third-person camera. WASD moves, Shift sprints, mouse looks and zooms.
  */
 UCLASS()
@@ -56,6 +56,10 @@ public:
 	UFUNCTION(Server, Reliable)
 	void ServerKillerAttack();
 
+	/** Replicates the knife swing to every machine that sees Sarmat. */
+	UFUNCTION(NetMulticast, Reliable)
+	void MulticastKnifeAttack();
+
 	UFUNCTION(Server, Reliable)
 	void ServerToggleShadow();
 
@@ -73,6 +77,7 @@ protected:
 	void ZoomOut();
 	void PlayFootstep();
 	void AttackPressed();
+	void PlayKnifeAttackAnimation();
 	void ShadowTogglePressed();
 	void UpdateMovementSpeed();
 	void UpdateShadowVisuals();
@@ -86,6 +91,8 @@ protected:
 
 	UFUNCTION()
 	void OnRep_ReplicatedRoleId();
+	UFUNCTION()
+	void OnRep_ReplicatedCharacterId();
 	UFUNCTION()
 	void OnRep_Health();
 	UFUNCTION()
@@ -133,6 +140,18 @@ protected:
 	UPROPERTY()
 	TObjectPtr<UAnimSequence> SarmatMacarenaAnimation;
 
+	UPROPERTY()
+	TObjectPtr<UAnimSequence> SarmatAttackAnimation;
+
+	UPROPERTY()
+	TObjectPtr<USkeletalMesh> VaryaMesh;
+
+	UPROPERTY()
+	TObjectPtr<UAnimSequence> VaryaIdleAnimation;
+
+	UPROPERTY()
+	TObjectPtr<UAnimSequence> VaryaWalkAnimation;
+
 	/** Normal movement speed in cm/s. */
 	UPROPERTY(EditDefaultsOnly, Category = "NWS|Movement")
 	float WalkSpeed = 500.f;
@@ -154,6 +173,9 @@ protected:
 	/** Set on the server and replicated so clients apply the same mesh/animations. */
 	UPROPERTY(ReplicatedUsing = OnRep_ReplicatedRoleId)
 	FString ReplicatedRoleId;
+
+	UPROPERTY(ReplicatedUsing = OnRep_ReplicatedCharacterId)
+	FString ReplicatedCharacterId = TEXT("Alina");
 
 	UPROPERTY(ReplicatedUsing = OnRep_Health)
 	int32 Health = 15;
@@ -178,12 +200,17 @@ private:
 	bool bIsSprinting = false;
 	float FootstepDistance = 0.f;
 	bool bIsKiller = false;
+	bool bIsVarya = false;
 	bool bKillerWalking = false;
+	bool bVaryaWalking = false;
+	bool bIsAttacking = false;
+	float AttackAnimationEndTime = 0.f;
 	bool bIsEmoting = false;
 	FString CurrentEmote;
 	FVector ServerAimDirection = FVector::ForwardVector;
 	float LastAimReportTime = -10.f;
 	float LastWatchCheckTime = -10.f;
 	float LastAttackTime = -10.f;
+	float DevNextAutoAttackTime = 0.f;
 	FTimerHandle ShadowStunTimerHandle;
 };

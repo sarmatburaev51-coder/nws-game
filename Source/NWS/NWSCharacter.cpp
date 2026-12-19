@@ -23,6 +23,8 @@
 #include "InputCoreTypes.h"
 #include "InputMappingContext.h"
 #include "Kismet/GameplayStatics.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "Materials/MaterialInterface.h"
 #include "Net/UnrealNetwork.h"
 #include "NWS.h"
@@ -206,33 +208,69 @@ ANWSCharacter::ANWSCharacter()
 		UE_LOG(LogNWS, Warning, TEXT("NWS: AS_Sarmat_Macarena was not found in /Game/NWS/Characters/Sarmat."));
 	}
 
-	// A simple prototype knife shown in the killer's right hand. It is attached to
-	// the Sarmat Hand_R socket when the killer role is applied.
+	static ConstructorHelpers::FObjectFinder<UAnimSequence> SarmatAttackFinder(
+		TEXT("/Game/NWS/Characters/Sarmat/AS_Sarmat_Attack.AS_Sarmat_Attack"));
+	if (SarmatAttackFinder.Succeeded())
+	{
+		SarmatAttackAnimation = SarmatAttackFinder.Object;
+	}
+	else
+	{
+		UE_LOG(LogNWS, Warning, TEXT("NWS: AS_Sarmat_Attack was not found in /Game/NWS/Characters/Sarmat."));
+	}
+
+	// Varya is a separate rigged survivor sourced from the supplied teen_girl FBX.
+	static ConstructorHelpers::FObjectFinder<USkeletalMesh> VaryaMeshFinder(
+		TEXT("/Game/NWS/Characters/Varya/SK_Varya.SK_Varya"));
+	if (VaryaMeshFinder.Succeeded())
+	{
+		VaryaMesh = VaryaMeshFinder.Object;
+	}
+	static ConstructorHelpers::FObjectFinder<UAnimSequence> VaryaIdleFinder(
+		TEXT("/Game/NWS/Characters/Varya/AS_Varya_Idle.AS_Varya_Idle"));
+	if (VaryaIdleFinder.Succeeded())
+	{
+		VaryaIdleAnimation = VaryaIdleFinder.Object;
+	}
+	static ConstructorHelpers::FObjectFinder<UAnimSequence> VaryaWalkFinder(
+		TEXT("/Game/NWS/Characters/Varya/AS_Varya_Walk.AS_Varya_Walk"));
+	if (VaryaWalkFinder.Succeeded())
+	{
+		VaryaWalkAnimation = VaryaWalkFinder.Object;
+	}
+
+	// Kitchen knife imported from the supplied kitchen_knife.fbx. It is attached
+	// to the Sarmat Hand_R socket when the killer role is applied.
 	KnifeMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("KnifeMesh"));
 	KnifeMesh->SetupAttachment(GetMesh());
 	KnifeMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-	KnifeMesh->SetCastShadow(false);
+	KnifeMesh->SetCastShadow(true);
 	KnifeMesh->SetVisibility(false);
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> KnifeFinder(
-		TEXT("/Engine/BasicShapes/Cube.Cube"));
+		TEXT("/Game/NWS/Characters/Sarmat/SM_KitchenKnife.SM_KitchenKnife"));
 	if (KnifeFinder.Succeeded())
 	{
 		KnifeMesh->SetStaticMesh(KnifeFinder.Object);
 	}
-	static ConstructorHelpers::FObjectFinder<UMaterialInterface> KnifeMatFinder(
-		TEXT("/Game/NWS/Materials/M_NWS_ColdGlow.M_NWS_ColdGlow"));
-	if (KnifeMatFinder.Succeeded())
+	else
 	{
-		KnifeMesh->SetMaterial(0, KnifeMatFinder.Object);
+		UE_LOG(LogNWS, Warning, TEXT("NWS: SM_KitchenKnife was not found in /Game/NWS/Characters/Sarmat."));
 	}
-	KnifeMesh->SetRelativeScale3D(FVector(0.035f, 0.035f, 0.28f));
+	// Sarmat's imported skeleton expresses local bone space in metres under a
+	// 100x root scale. The mesh asset itself is in centimetres, so the socket
+	// relative scale is 0.01; otherwise the knife becomes 35 metres long.
+	KnifeMesh->SetRelativeScale3D(FVector(0.01f, 0.01f, 0.01f));
 }
 
 void ANWSCharacter::ApplyRole(const FString& RoleId, const FString& CharacterId)
 {
-	ReplicatedRoleId = RoleId.Equals(TEXT("Killer"), ESearchCase::IgnoreCase)
+	const bool bKillerRole = RoleId.Equals(TEXT("Killer"), ESearchCase::IgnoreCase);
+	ReplicatedRoleId = bKillerRole
 		? FString(TEXT("Killer"))
 		: FString(TEXT("Survivor"));
+	ReplicatedCharacterId = CharacterId.IsEmpty()
+		? (bKillerRole ? FString(TEXT("Sarmat")) : FString(TEXT("Alina")))
+		: CharacterId;
 	ApplyRoleVisuals(ReplicatedRoleId);
 
 	UE_LOG(LogNWS, Log, TEXT("NWS: Character configured as %s (asset '%s')."),
@@ -242,7 +280,12 @@ void ANWSCharacter::ApplyRole(const FString& RoleId, const FString& CharacterId)
 void ANWSCharacter::ApplyRoleVisuals(const FString& RoleId)
 {
 	bIsKiller = RoleId.Equals(TEXT("Killer"), ESearchCase::IgnoreCase);
+	// The supplied Varya model is the visual body for the survivor role; the
+	// roster character id still selects the displayed name in the HUD.
+	bIsVarya = !bIsKiller && VaryaMesh != nullptr;
 	bIsEmoting = false;
+	bIsAttacking = false;
+	AttackAnimationEndTime = 0.f;
 	CurrentEmote.Reset();
 
 	if (bIsKiller)
@@ -261,9 +304,13 @@ void ANWSCharacter::ApplyRoleVisuals(const FString& RoleId)
 			if (KnifeMesh && GetMesh()->DoesSocketExist(TEXT("Hand_R")))
 			{
 				KnifeMesh->AttachToComponent(GetMesh(), FAttachmentTransformRules::SnapToTargetNotIncludingScale, TEXT("Hand_R"));
-				KnifeMesh->SetRelativeLocation(FVector::ZeroVector);
-				KnifeMesh->SetRelativeRotation(FRotator::ZeroRotator);
-				KnifeMesh->SetRelativeScale3D(FVector(0.035f, 0.035f, 0.28f));
+				// Blade runs along the hand's fingers (+Y); +90 yaw turns the
+				// imported +X blade axis into that direction. The pivot sits at
+				// the cutting edge, so shift the handle into the palm and lower
+				// the blade to centre the grip.
+				KnifeMesh->SetRelativeLocation(FVector(0.f, 0.12f, -0.025f));
+				KnifeMesh->SetRelativeRotation(FRotator(0.f, 90.f, 0.f));
+				KnifeMesh->SetRelativeScale3D(FVector(0.01f, 0.01f, 0.01f));
 			}
 		}
 		else
@@ -288,6 +335,41 @@ void ANWSCharacter::ApplyRoleVisuals(const FString& RoleId)
 			FollowCamera->SetFieldOfView(92.f);
 		}
 	}
+	else if (bIsVarya)
+	{
+		GetMesh()->SetSkeletalMesh(VaryaMesh);
+		GetMesh()->SetRelativeLocationAndRotation(FVector(0.f, 0.f, -96.f), FRotator(0.f, -90.f, 0.f));
+		GetMesh()->SetAnimInstanceClass(nullptr);
+		GetMesh()->SetAnimationMode(EAnimationMode::AnimationSingleNode);
+		bVaryaWalking = false;
+		if (VaryaIdleAnimation)
+		{
+			GetMesh()->PlayAnimation(VaryaIdleAnimation, true);
+		}
+		if (UAnimSingleNodeInstance* SingleNode = GetMesh()->GetSingleNodeInstance())
+		{
+			SingleNode->SetPlayRate(1.f);
+		}
+	}
+	else if (bIsKiller == false)
+	{
+		// A previous OnRep may have applied Varya before the character-id
+		// arrived; fall back to the standard Quinn survivor for everyone else.
+		if (USkeletalMesh* QuinnMesh = LoadObject<USkeletalMesh>(
+			nullptr, TEXT("/Game/Characters/Mannequins/Meshes/SKM_Quinn_Simple.SKM_Quinn_Simple")))
+		{
+			GetMesh()->SetSkeletalMesh(QuinnMesh);
+			GetMesh()->SetRelativeLocationAndRotation(FVector(0.f, 0.f, -96.f), FRotator(0.f, -90.f, 0.f));
+		}
+		if (UAnimBlueprint* QuinnAnim = LoadObject<UAnimBlueprint>(
+			nullptr, TEXT("/Game/Characters/Mannequins/Anims/Unarmed/ABP_Unarmed.ABP_Unarmed")))
+		{
+			if (QuinnAnim->GeneratedClass != nullptr)
+			{
+				GetMesh()->SetAnimInstanceClass(QuinnAnim->GeneratedClass);
+			}
+		}
+	}
 
 	UpdateMovementSpeed();
 	UpdateShadowVisuals();
@@ -298,11 +380,17 @@ void ANWSCharacter::OnRep_ReplicatedRoleId()
 	ApplyRoleVisuals(ReplicatedRoleId);
 }
 
+void ANWSCharacter::OnRep_ReplicatedCharacterId()
+{
+	ApplyRoleVisuals(ReplicatedRoleId);
+}
+
 void ANWSCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 
 	DOREPLIFETIME(ANWSCharacter, ReplicatedRoleId);
+	DOREPLIFETIME(ANWSCharacter, ReplicatedCharacterId);
 	DOREPLIFETIME(ANWSCharacter, Health);
 	DOREPLIFETIME(ANWSCharacter, bInShadowMode);
 	DOREPLIFETIME(ANWSCharacter, bIsStunned);
@@ -312,7 +400,7 @@ void ANWSCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLif
 
 bool ANWSCharacter::CanPlayEmotes() const
 {
-	return bIsKiller && !bIsDead && !bIsStunned && !bInShadowMode
+	return bIsKiller && !bIsDead && !bIsStunned && !bInShadowMode && !bIsAttacking
 		&& SarmatMacarenaAnimation != nullptr && GetMesh() != nullptr;
 }
 
@@ -540,6 +628,13 @@ void ANWSCharacter::Tick(float DeltaSeconds)
 
 	const float Now = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.f;
 
+	if (bIsKiller && IsLocallyControlled() && Now >= 2.f && Now >= DevNextAutoAttackTime
+		&& FParse::Param(FCommandLine::Get(), TEXT("NWSAutoAttack")))
+	{
+		DevNextAutoAttackTime = Now + 1.15f;
+		AttackPressed();
+	}
+
 	if (!bIsKiller && IsLocallyControlled())
 	{
 		// Survivors report their camera aim to the server so Sarmat's shadow mode
@@ -573,10 +668,21 @@ void ANWSCharacter::Tick(float DeltaSeconds)
 	}
 
 	const float GroundSpeed = Movement->Velocity.Size2D();
+	const bool bAttackWasActive = bIsAttacking;
+	if (bIsKiller && bIsAttacking && Now >= AttackAnimationEndTime)
+	{
+		bIsAttacking = false;
+	}
 
-	if (bIsKiller && !bIsEmoting)
+	if (bIsKiller && !bIsEmoting && !bIsAttacking)
 	{
 		const bool bMoving = Movement->IsMovingOnGround() && GroundSpeed > 60.f;
+		if (bAttackWasActive)
+		{
+			// The attack clip is non-looping. Make the next frame switch back to
+			// Idle or Walk even if that means changing bKillerWalking first.
+			bKillerWalking = !bMoving;
+		}
 		if (bMoving != bKillerWalking)
 		{
 			bKillerWalking = bMoving;
@@ -589,6 +695,23 @@ void ANWSCharacter::Tick(float DeltaSeconds)
 		if (UAnimSingleNodeInstance* SingleNode = GetMesh()->GetSingleNodeInstance())
 		{
 			SingleNode->SetPlayRate(bMoving ? FMath::Clamp(GroundSpeed / 150.f, 0.8f, 3.5f) : 1.f);
+		}
+	}
+	else if (bIsVarya)
+	{
+		const bool bMoving = Movement->IsMovingOnGround() && GroundSpeed > 60.f;
+		if (bMoving != bVaryaWalking)
+		{
+			bVaryaWalking = bMoving;
+			UAnimSequence* Animation = bMoving ? VaryaWalkAnimation.Get() : VaryaIdleAnimation.Get();
+			if (Animation)
+			{
+				GetMesh()->PlayAnimation(Animation, true);
+			}
+		}
+		if (UAnimSingleNodeInstance* SingleNode = GetMesh()->GetSingleNodeInstance())
+		{
+			SingleNode->SetPlayRate(bMoving ? FMath::Clamp(GroundSpeed / 165.f, 0.8f, 2.6f) : 1.f);
 		}
 	}
 
@@ -689,6 +812,34 @@ void ANWSCharacter::AttackPressed()
 	ServerKillerAttack();
 }
 
+void ANWSCharacter::PlayKnifeAttackAnimation()
+{
+	if (!bIsKiller || bIsDead || !SarmatAttackAnimation || !GetMesh() || !GetWorld())
+	{
+		return;
+	}
+
+	if (bIsEmoting)
+	{
+		bIsEmoting = false;
+		CurrentEmote.Reset();
+	}
+	bIsAttacking = true;
+	bKillerWalking = false;
+	AttackAnimationEndTime = GetWorld()->GetTimeSeconds() + SarmatAttackAnimation->GetPlayLength();
+	GetMesh()->SetAnimationMode(EAnimationMode::AnimationSingleNode);
+	GetMesh()->PlayAnimation(SarmatAttackAnimation, false);
+	if (UAnimSingleNodeInstance* SingleNode = GetMesh()->GetSingleNodeInstance())
+	{
+		SingleNode->SetPlayRate(1.f);
+	}
+}
+
+void ANWSCharacter::MulticastKnifeAttack_Implementation()
+{
+	PlayKnifeAttackAnimation();
+}
+
 void ANWSCharacter::ShadowTogglePressed()
 {
 	if (IsLocallyControlled() && bIsKiller && !bIsDead)
@@ -710,6 +861,7 @@ void ANWSCharacter::ServerKillerAttack_Implementation()
 		return;
 	}
 	LastAttackTime = Now;
+	MulticastKnifeAttack();
 
 	const FVector AimDirection = GetControlRotation().Vector();
 	ANWSCharacter* BestTarget = nullptr;

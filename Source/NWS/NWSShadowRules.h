@@ -65,7 +65,7 @@ namespace NWSShadow
 	constexpr float LowHealthSpeedMultiplier = 0.60f;
 	constexpr float KnifeRange = 230.f;
 	constexpr float KnifeAimDot = 0.45f;
-	constexpr float KnifeCooldown = 0.55f;
+	constexpr float KnifeCooldown = 0.70f;
 	constexpr int32 MaxSurvivorHealth = 15;
 	constexpr int32 LowHealthThreshold = 5;
 	constexpr float StunSeconds = 2.0f;
