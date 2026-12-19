@@ -18,6 +18,7 @@ public:
 	SLATE_BEGIN_ARGS(SNWSMainMenu) {}
 		SLATE_EVENT(FSimpleDelegate, OnPlay)
 		SLATE_EVENT(FSimpleDelegate, OnMultiplayer)
+		SLATE_EVENT(FSimpleDelegate, OnStory)
 		SLATE_EVENT(FSimpleDelegate, OnProfile)
 		SLATE_EVENT(FSimpleDelegate, OnExit)
 		SLATE_EVENT(FSimpleDelegate, OnHoverSound)
@@ -35,6 +36,7 @@ public:
 private:
 	FSimpleDelegate OnPlay;
 	FSimpleDelegate OnMultiplayer;
+	FSimpleDelegate OnStory;
 	FSimpleDelegate OnProfile;
 	FSimpleDelegate OnExit;
 	FSimpleDelegate OnHoverSound;

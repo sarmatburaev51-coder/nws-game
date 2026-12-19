@@ -38,6 +38,7 @@
 #include "NWSPartPickup.h"
 #include "NWSShadowRules.h"
 #include "NWSSlateStyle.h"
+#include "SNWSStoryIntro.h"
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
 #include "Sound/SoundBase.h"
@@ -120,6 +121,22 @@ ANWSPlayerController::ANWSPlayerController()
 	{
 		UE_LOG(LogNWS, Warning, TEXT("NWS: T_EmoteWheel was not found in /Game/NWS/UI."));
 	}
+
+	static ConstructorHelpers::FObjectFinder<USoundBase> StoryVhsFinder(
+		TEXT("/Game/NWS/Story/SW_StoryVHS.SW_StoryVHS"));
+	if (StoryVhsFinder.Succeeded())
+	{
+		StoryVhsSound = StoryVhsFinder.Object;
+	}
+	static ConstructorHelpers::FObjectFinder<USoundBase> StoryType1Finder(
+		TEXT("/Game/NWS/Story/SW_StoryType1.SW_StoryType1"));
+	static ConstructorHelpers::FObjectFinder<USoundBase> StoryType2Finder(
+		TEXT("/Game/NWS/Story/SW_StoryType2.SW_StoryType2"));
+	static ConstructorHelpers::FObjectFinder<USoundBase> StoryType3Finder(
+		TEXT("/Game/NWS/Story/SW_StoryType3.SW_StoryType3"));
+	if (StoryType1Finder.Succeeded()) { StoryTypeSounds.Add(StoryType1Finder.Object); }
+	if (StoryType2Finder.Succeeded()) { StoryTypeSounds.Add(StoryType2Finder.Object); }
+	if (StoryType3Finder.Succeeded()) { StoryTypeSounds.Add(StoryType3Finder.Object); }
 }
 
 void ANWSPlayerController::SetupInputComponent()
@@ -178,6 +195,20 @@ void ANWSPlayerController::BeginPlay()
 			if (FParse::Param(FCommandLine::Get(), TEXT("NWSDevAutoKiller")))
 			{
 				StartGameWithSelection(TEXT("Killer"), TEXT("Sarmat"));
+			}
+			if (FParse::Param(FCommandLine::Get(), TEXT("NWSDevStory")))
+			{
+				HandleStoryChapterSelected(0);
+			}
+			else if (FParse::Param(FCommandLine::Get(), TEXT("NWSDevStoryPanel")))
+			{
+				HandleStory();
+			}
+			else if (FParse::Param(FCommandLine::Get(), TEXT("NWSDevStorySkipIntro")))
+			{
+				bPlayRequested = true;
+				UGameplayStatics::OpenLevel(this, FName(TEXT("/Game/NWS/Maps/L_StoryChapter1")), true,
+					TEXT("game=/Script/NWS.NWSStoryGameMode"));
 			}
 		}
 		else if (GetNetMode() == NM_ListenServer && GetWorld()->GetGameState<ANWSMultiplayerGameState>() == nullptr)
@@ -255,6 +286,28 @@ void ANWSPlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason)
 			GEngine->GameViewport->RemoveViewportWidgetContent(RoleRevealWidget.ToSharedRef());
 		}
 		RoleRevealWidget.Reset();
+	}
+	if (StoryChaptersWidget.IsValid())
+	{
+		if (GEngine && GEngine->GameViewport)
+		{
+			GEngine->GameViewport->RemoveViewportWidgetContent(StoryChaptersWidget.ToSharedRef());
+		}
+		StoryChaptersWidget.Reset();
+	}
+	if (StoryIntroWidget.IsValid())
+	{
+		if (GEngine && GEngine->GameViewport)
+		{
+			GEngine->GameViewport->RemoveViewportWidgetContent(StoryIntroWidget.ToSharedRef());
+		}
+		StoryIntroWidget.Reset();
+	}
+	if (StoryVhsAudioComponent)
+	{
+		StoryVhsAudioComponent->Stop();
+		StoryVhsAudioComponent->DestroyComponent();
+		StoryVhsAudioComponent = nullptr;
 	}
 	if (PauseMenuWidget.IsValid())
 	{
@@ -359,6 +412,7 @@ void ANWSPlayerController::ShowMainMenu()
 	TSharedRef<SNWSMainMenu> Menu = SNew(SNWSMainMenu)
 		.OnPlay(FSimpleDelegate::CreateUObject(this, &ANWSPlayerController::HandlePlay))
 		.OnMultiplayer(FSimpleDelegate::CreateUObject(this, &ANWSPlayerController::HandleMultiplayer))
+		.OnStory(FSimpleDelegate::CreateUObject(this, &ANWSPlayerController::HandleStory))
 		.OnProfile(FSimpleDelegate::CreateUObject(this, &ANWSPlayerController::HandleProfile))
 		.OnExit(FSimpleDelegate::CreateUObject(this, &ANWSPlayerController::HandleExit))
 		.OnHoverSound(FSimpleDelegate::CreateUObject(this, &ANWSPlayerController::PlayUiHoverSound))
@@ -391,7 +445,7 @@ void ANWSPlayerController::ShowMainMenu()
 	Menu->FocusPlayButton();
 	StartMenuMusic();
 
-	UE_LOG(LogNWS, Log, TEXT("NWS: Main menu is ready (version 5.5 ALPHA)."));
+	UE_LOG(LogNWS, Log, TEXT("NWS: Main menu is ready (version 5.7 ALPHA)."));
 }
 
 void ANWSPlayerController::HideMainMenu()
@@ -496,6 +550,188 @@ void ANWSPlayerController::HandlePlay()
 	bShowMouseCursor = true;
 
 	UE_LOG(LogNWS, Log, TEXT("NWS: PLAY pressed. Role selection opened."));
+}
+
+void ANWSPlayerController::HandleStory()
+{
+	if (bPlayRequested || bStoryIntroActive || StoryChaptersWidget.IsValid()
+		|| ProfileWidget.IsValid() || PlaySetupWidget.IsValid() || !MenuWidget.IsValid())
+	{
+		return;
+	}
+	PlayUiClickSound();
+	TSharedRef<SNWSStoryChapters> Panel = SNew(SNWSStoryChapters)
+		.OnChapterSelected(FNWSStoryChapterSelected::CreateUObject(this, &ANWSPlayerController::HandleStoryChapterSelected))
+		.OnBack(FSimpleDelegate::CreateUObject(this, &ANWSPlayerController::HandleCloseStoryChapters))
+		.OnUiHover(FSimpleDelegate::CreateUObject(this, &ANWSPlayerController::PlayUiHoverSound))
+		.OnUiClick(FSimpleDelegate::CreateUObject(this, &ANWSPlayerController::PlayUiClickSound));
+	StoryChaptersWidget = Panel;
+	if (GEngine && GEngine->GameViewport)
+	{
+		GEngine->GameViewport->AddViewportWidgetContent(Panel, 110);
+	}
+	else
+	{
+		StoryChaptersWidget.Reset();
+		return;
+	}
+	FInputModeUIOnly InputMode;
+	InputMode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
+	SetInputMode(InputMode);
+	bShowMouseCursor = true;
+	UE_LOG(LogNWS, Log, TEXT("NWS STORY: chapter selection opened."));
+}
+
+void ANWSPlayerController::CloseStoryChaptersPanel()
+{
+	if (StoryChaptersWidget.IsValid())
+	{
+		if (GEngine && GEngine->GameViewport)
+		{
+			GEngine->GameViewport->RemoveViewportWidgetContent(StoryChaptersWidget.ToSharedRef());
+		}
+		StoryChaptersWidget.Reset();
+	}
+}
+
+void ANWSPlayerController::HandleCloseStoryChapters()
+{
+	if (!StoryChaptersWidget.IsValid() || bStoryIntroActive)
+	{
+		return;
+	}
+	CloseStoryChaptersPanel();
+	FInputModeUIOnly InputMode;
+	InputMode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
+	SetInputMode(InputMode);
+	bShowMouseCursor = true;
+	if (MenuWidget.IsValid())
+	{
+		MenuWidget->FocusPlayButton();
+	}
+}
+
+void ANWSPlayerController::HandleStoryChapterSelected(int32 ChapterIndex)
+{
+	if (ChapterIndex != 0 || bStoryIntroActive || StoryIntroWidget.IsValid())
+	{
+		return;
+	}
+	CloseStoryChaptersPanel();
+	bStoryIntroActive = true;
+	bPlayRequested = true;
+	bStoryVhsStarted = false;
+	bStoryMenuRemoved = false;
+	StoryIntroElapsed = 0.f;
+	StoryIntroTypedChars = 0;
+	StoryIntroTypeCursor = 0;
+
+	TSharedRef<SNWSStoryIntro> Intro = SNew(SNWSStoryIntro);
+	StoryIntroWidget = Intro;
+	if (GEngine && GEngine->GameViewport)
+	{
+		GEngine->GameViewport->AddViewportWidgetContent(Intro, 150);
+	}
+	if (MenuMusicComponent)
+	{
+		MenuMusicComponent->FadeOut(2.1f, 0.f);
+	}
+	FInputModeUIOnly InputMode;
+	InputMode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
+	SetInputMode(InputMode);
+	bShowMouseCursor = false;
+	UE_LOG(LogNWS, Log, TEXT("NWS STORY: chapter I selected; beginning VHS intro."));
+}
+
+void ANWSPlayerController::PlayStoryTypeSound()
+{
+	if (StoryTypeSounds.Num() == 0)
+	{
+		return;
+	}
+	USoundBase* Sound = StoryTypeSounds[StoryIntroTypeCursor % StoryTypeSounds.Num()];
+	StoryIntroTypeCursor++;
+	if (Sound)
+	{
+		const float Pitch = 0.96f + 0.04f * static_cast<float>(StoryIntroTypeCursor % 5) / 4.f;
+		UGameplayStatics::SpawnSound2D(this, Sound, 0.46f, Pitch);
+	}
+}
+
+void ANWSPlayerController::UpdateStoryIntro(float DeltaSeconds)
+{
+	StoryIntroElapsed += DeltaSeconds;
+	if (!StoryIntroWidget.IsValid())
+	{
+		bStoryIntroActive = false;
+		return;
+	}
+	StoryIntroWidget->SetElapsed(StoryIntroElapsed);
+	StoryIntroWidget->Invalidate(EInvalidateWidgetReason::Paint);
+
+	const int32 NewChars = StoryIntroWidget->GetTypedCharCount();
+	if (NewChars > StoryIntroTypedChars)
+	{
+		const int32 Count = FMath::Min(3, NewChars - StoryIntroTypedChars);
+		for (int32 i = 0; i < Count; ++i)
+		{
+			PlayStoryTypeSound();
+		}
+		StoryIntroTypedChars = NewChars;
+	}
+
+	if (!bStoryVhsStarted && StoryIntroElapsed >= SNWSStoryIntro::GetVhsStartTime())
+	{
+		bStoryVhsStarted = true;
+		if (StoryVhsSound)
+		{
+			StoryVhsAudioComponent = UGameplayStatics::SpawnSound2D(this, StoryVhsSound, 0.38f, 1.f, 0.f, nullptr, false, false);
+		}
+		if (MenuWidget.IsValid())
+		{
+			if (GEngine && GEngine->GameViewport)
+			{
+				GEngine->GameViewport->RemoveViewportWidgetContent(MenuWidget.ToSharedRef());
+			}
+			MenuWidget.Reset();
+		}
+		bStoryMenuRemoved = true;
+	}
+	if (StoryIntroElapsed >= SNWSStoryIntro::GetTotalDuration())
+	{
+		FinishStoryIntro();
+	}
+}
+
+void ANWSPlayerController::FinishStoryIntro()
+{
+	bStoryIntroActive = false;
+	if (StoryIntroWidget.IsValid())
+	{
+		if (GEngine && GEngine->GameViewport)
+		{
+			GEngine->GameViewport->RemoveViewportWidgetContent(StoryIntroWidget.ToSharedRef());
+		}
+		StoryIntroWidget.Reset();
+	}
+	if (StoryVhsAudioComponent)
+	{
+		StoryVhsAudioComponent->Stop();
+		StoryVhsAudioComponent->DestroyComponent();
+		StoryVhsAudioComponent = nullptr;
+	}
+	if (MenuWidget.IsValid())
+	{
+		if (GEngine && GEngine->GameViewport)
+		{
+			GEngine->GameViewport->RemoveViewportWidgetContent(MenuWidget.ToSharedRef());
+		}
+		MenuWidget.Reset();
+	}
+	StopMenuMusic();
+	UE_LOG(LogNWS, Log, TEXT("NWS STORY: VHS intro finished; opening chapter I."));
+	UGameplayStatics::OpenLevel(this, FName(TEXT("/Game/NWS/Maps/L_StoryChapter1")), true,
+		TEXT("game=/Script/NWS.NWSStoryGameMode"));
 }
 
 void ANWSPlayerController::HandleClosePlaySetup()
@@ -1409,6 +1645,11 @@ UNWSNetworkSubsystem* ANWSPlayerController::GetNetworkSubsystem() const
 void ANWSPlayerController::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+
+	if (bStoryIntroActive)
+	{
+		UpdateStoryIntro(DeltaSeconds);
+	}
 
 	if (bInGameplay && GetNetMode() != NM_Standalone)
 	{

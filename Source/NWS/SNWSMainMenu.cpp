@@ -169,6 +169,7 @@ void SNWSMainMenu::Construct(const FArguments& InArgs)
 {
 	OnPlay = InArgs._OnPlay;
 	OnMultiplayer = InArgs._OnMultiplayer;
+	OnStory = InArgs._OnStory;
 	OnProfile = InArgs._OnProfile;
 	OnExit = InArgs._OnExit;
 	OnHoverSound = InArgs._OnHoverSound;
@@ -184,10 +185,10 @@ void SNWSMainMenu::Construct(const FArguments& InArgs)
 		FText::FromString(TEXT("\u041C\u0423\u041B\u042C\u0422\u0418\u041F\u041B\u0415\u0415\u0420")),
 		OnMultiplayer, OnHoverSound, 196.f, 42.f, 13.f);
 	const TSharedRef<SWidget> MultiplayerButton = MultiplayerParts.Root;
-	const TSharedRef<SWidget> StoryButton = MakeDisabledMenuButton(
+	const FMenuButtonParts StoryParts = MakeMenuButton(
 		FText::FromString(TEXT("\u0421\u042E\u0416\u0415\u0422\u041D\u042B\u0419 \u0420\u0415\u0416\u0418\u041C")),
-		FText::FromString(TEXT("\u0421\u041A\u041E\u0420\u041E")),
-		196.f, 42.f);
+		OnStory, OnHoverSound, 196.f, 42.f, 11.5f);
+	const TSharedRef<SWidget> StoryButton = StoryParts.Root;
 
 	PlayButton = PlayParts.Button;
 	const TSharedRef<SWidget> PlayButtonRoot = PlayParts.Root;
@@ -408,7 +409,7 @@ void SNWSMainMenu::Construct(const FArguments& InArgs)
 			[
 				SNew(STextBlock)
 				.Text(FText::FromString(
-					TEXT("\u0412\u0415\u0420\u0421\u0418\u042F 5.5 ALPHA")))
+					TEXT("\u0412\u0415\u0420\u0421\u0418\u042F 5.7 ALPHA")))
 				.Font(MenuFont("Bold", 15.f, 180))
 				.ColorAndOpacity(FSlateColor(MenuAccentBright))
 			]

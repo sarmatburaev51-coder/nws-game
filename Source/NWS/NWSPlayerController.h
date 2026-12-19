@@ -12,6 +12,7 @@
 #include "SNWSReactionMinigame.h"
 #include "SNWSRoleReveal.h"
 #include "SNWSMainMenu.h"
+#include "SNWSStoryChapters.h"
 #include "SNWSPauseMenu.h"
 #include "SNWSProfilePanel.h"
 #include "NWSPlayerController.generated.h"
@@ -24,6 +25,7 @@ class UNWSProfileSave;
 class UNWSNetworkSubsystem;
 class USoundBase;
 class UTexture2D;
+class SNWSStoryIntro;
 
 /**
  * Shows the code-built main menu on L_MainMenu, manages the local profile and
@@ -101,6 +103,13 @@ private:
 	void PlayUiClickSound();
 
 	void HandlePlay();
+	void HandleStory();
+	void HandleCloseStoryChapters();
+	void CloseStoryChaptersPanel();
+	void HandleStoryChapterSelected(int32 ChapterIndex);
+	void UpdateStoryIntro(float DeltaSeconds);
+	void FinishStoryIntro();
+	void PlayStoryTypeSound();
 	void HandleProfile();
 	void HandleExit();
 	void HandleEmotePressed();
@@ -217,7 +226,18 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<UTexture2D> EmoteWheelTexture;
 
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<USoundBase>> StoryTypeSounds;
+
+	UPROPERTY(Transient)
+	TObjectPtr<USoundBase> StoryVhsSound;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UAudioComponent> StoryVhsAudioComponent;
+
 	TSharedPtr<SNWSMainMenu> MenuWidget;
+	TSharedPtr<SNWSStoryChapters> StoryChaptersWidget;
+	TSharedPtr<SNWSStoryIntro> StoryIntroWidget;
 	TSharedPtr<SNWSProfilePanel> ProfileWidget;
 	TSharedPtr<SNWSPlaySetupPanel> PlaySetupWidget;
 	TSharedPtr<SNWSPauseMenu> PauseMenuWidget;
@@ -233,6 +253,12 @@ private:
 	TWeakObjectPtr<ACameraActor> SpectatorCamera;
 
 	bool bPlayRequested = false;
+	bool bStoryIntroActive = false;
+	bool bStoryVhsStarted = false;
+	bool bStoryMenuRemoved = false;
+	float StoryIntroElapsed = 0.f;
+	int32 StoryIntroTypedChars = 0;
+	int32 StoryIntroTypeCursor = 0;
 	bool bInGameplay = false;
 	bool bProfileAnnounced = false;
 	FString MultiplayerRoleId;
