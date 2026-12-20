@@ -2,10 +2,12 @@
 
 #include "Fonts/FontMeasure.h"
 #include "Framework/Application/SlateApplication.h"
+#include "Engine/Texture2D.h"
 #include "NWSStoryPlayerController.h"
 #include "Rendering/DrawElements.h"
 #include "Rendering/SlateRenderer.h"
 #include "Styling/CoreStyle.h"
+#include "Styling/SlateBrush.h"
 
 namespace
 {
@@ -84,6 +86,65 @@ int32 SNWSStoryHud::OnPaint(
 				static_cast<float>(TextSize.X) + 12.f, static_cast<float>(TextSize.Y) + 8.f),
 			Text, Font, ESlateDrawEffect::None, Color);
 	};
+
+	// Hand-drawn black-and-white school cutscene: full-screen ink painting,
+	// gentle drift, paper fade between shots, captions and cinematic bars.
+	if (Snapshot.bCutscene)
+	{
+		Fill(LayerId, 0.f, 0.f, static_cast<float>(Size.X), static_cast<float>(Size.Y), FLinearColor(0.f, 0.f, 0.f, 1.f));
+		if (Snapshot.CutsceneTexture)
+		{
+			const float ShotU = Snapshot.CutsceneShotDuration > 0.001f
+				? FMath::Clamp(Snapshot.CutsceneShotTime / Snapshot.CutsceneShotDuration, 0.f, 1.f) : 0.f;
+			const float Zoom = 1.024f + 0.034f * ShotU;
+			const float Dir = (Snapshot.CutsceneShotIndex % 2 == 0) ? 1.f : -1.f;
+			const float DirY = ((Snapshot.CutsceneShotIndex / 2) % 2 == 0) ? 1.f : -1.f;
+			const float PanX = Dir * (ShotU - 0.5f) * 15.f;
+			const float PanY = DirY * (ShotU - 0.5f) * 8.f;
+			const float DrawW = static_cast<float>(Size.X) * Zoom;
+			const float DrawH = static_cast<float>(Size.Y) * Zoom;
+			const float DrawX = (static_cast<float>(Size.X) - DrawW) * 0.5f + PanX;
+			const float DrawY = (static_cast<float>(Size.Y) - DrawH) * 0.5f + PanY;
+			FSlateBrush Brush;
+			Brush.DrawAs = ESlateBrushDrawType::Image;
+			Brush.SetResourceObject(Snapshot.CutsceneTexture);
+			Brush.ImageSize = FVector2D(Snapshot.CutsceneTexture->GetSizeX(), Snapshot.CutsceneTexture->GetSizeY());
+			Brush.Tiling = ESlateBrushTileType::NoTile;
+			FSlateDrawElement::MakeBox(OutDrawElements, LayerId + 1,
+				AllottedGeometry.ToPaintGeometry(FVector2f(DrawW, DrawH), FSlateLayoutTransform(FVector2f(DrawX, DrawY))),
+				&Brush, ESlateDrawEffect::None, FLinearColor::White);
+
+			float Env = 1.f;
+			const float Dur = FMath::Max(0.01f, Snapshot.CutsceneShotDuration);
+			if (Dur > 0.7f)
+			{
+				const float FadeIn = FMath::Clamp(Snapshot.CutsceneShotTime / FMath::Min(0.55f, Dur * 0.25f), 0.f, 1.f);
+				const float FadeOut = FMath::Clamp((Dur - Snapshot.CutsceneShotTime) / FMath::Min(0.50f, Dur * 0.22f), 0.f, 1.f);
+				Env = FMath::Min(FadeIn, FadeOut);
+			}
+			if (Env < 0.999f)
+			{
+				Fill(LayerId + 2, 0.f, 0.f, static_cast<float>(Size.X), static_cast<float>(Size.Y),
+					FLinearColor(0.f, 0.f, 0.f, 1.f - Env));
+			}
+		}
+		// Thin cinematic bars frame the drawing like a storybook page.
+		Fill(LayerId + 3, 0.f, 0.f, static_cast<float>(Size.X), 28.f, FLinearColor(0.f, 0.f, 0.f, 0.86f));
+		Fill(LayerId + 3, 0.f, static_cast<float>(Size.Y) - 32.f, static_cast<float>(Size.X), 32.f, FLinearColor(0.f, 0.f, 0.f, 0.86f));
+		if (!Snapshot.CutsceneCaption.IsEmpty())
+		{
+			const FSlateFontInfo CapFont = HudFont("Italic", 20.5f, 24);
+			const FVector2D CapSize = MeasureHudText(Snapshot.CutsceneCaption, CapFont);
+			const float CutCenterX = static_cast<float>(Size.X) * 0.5f;
+			const float CapY = static_cast<float>(Size.Y) - 202.f;
+			const float PlateW = FMath::Min(static_cast<float>(Size.X) - 60.f, static_cast<float>(CapSize.X) + 48.f);
+			Fill(LayerId + 4, CutCenterX - PlateW * 0.5f, CapY - 20.f, PlateW, 40.f, FLinearColor(0.f, 0.f, 0.f, 0.64f));
+			DrawCenteredText(LayerId + 5, Snapshot.CutsceneCaption, CapFont, CutCenterX + 1.6f, CapY + 1.8f,
+				FLinearColor(0.f, 0.f, 0.f, 0.9f));
+			DrawCenteredText(LayerId + 6, Snapshot.CutsceneCaption, CapFont, CutCenterX, CapY,
+				FLinearColor(0.96f, 0.95f, 0.90f, 0.98f));
+		}
+	}
 
 	if (Snapshot.bEnding)
 	{
@@ -334,26 +395,26 @@ int32 SNWSStoryHud::OnPaint(
 	}
 
 	// Hold-F preparation progress at the kitchen table.
-	if (Snapshot.bShowHoldProgress && CrossAlpha > 0.01f)
+	if (Snapshot.bShowHoldProgress)
 	{
 		const float BarW = 248.f;
 		const float BarH = 9.f;
 		const float BarX = CenterX - BarW * 0.5f;
 		const float BarY = static_cast<float>(Size.Y) - 138.f;
 		Fill(LayerId + 7, BarX - 2.f, BarY - 2.f, BarW + 4.f, BarH + 4.f,
-			FLinearColor(0.f, 0.f, 0.f, 0.60f * CrossAlpha));
+			FLinearColor(0.f, 0.f, 0.f, 0.68f));
 		StrokeRect(LayerId + 8, BarX - 2.f, BarY - 2.f, BarW + 4.f, BarH + 4.f,
-			FLinearColor(1.f, 1.f, 1.f, 0.85f * CrossAlpha), 1.1f);
+			FLinearColor(1.f, 1.f, 1.f, 0.90f), 1.1f);
 		Fill(LayerId + 9, BarX, BarY, BarW * FMath::Clamp(Snapshot.HoldProgress, 0.f, 1.f), BarH,
-			FLinearColor(0.96f, 0.92f, 0.82f, 0.96f * CrossAlpha));
+			FLinearColor(0.96f, 0.92f, 0.82f, 0.98f));
 		const FString HoldText = Snapshot.HoldLabel.IsEmpty() ? FString(TEXT("ГОТОВИМ БУТЕРБРОД")) : Snapshot.HoldLabel;
 		const FSlateFontInfo HoldFont = HudFont("Bold", 11.2f, 150);
 		const float HoldTextW = FMath::Min(static_cast<float>(Size.X) - 24.f,
 			static_cast<float>(MeasureHudText(HoldText, HoldFont).X) + 30.f);
 		Fill(LayerId + 8, CenterX - HoldTextW * 0.5f, BarY - 35.f, HoldTextW, 25.f,
-			FLinearColor(0.015f, 0.015f, 0.018f, 0.72f * CrossAlpha));
+			FLinearColor(0.015f, 0.015f, 0.018f, 0.78f));
 		DrawCenteredText(LayerId + 9, HoldText, HoldFont, CenterX, BarY - 22.f,
-			FLinearColor(0.97f, 0.96f, 0.92f, 0.97f * CrossAlpha));
+			FLinearColor(0.97f, 0.96f, 0.92f, 0.98f));
 	}
 
 	// Opening fade from black and the knife-impact fade to black.

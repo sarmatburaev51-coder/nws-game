@@ -12,6 +12,7 @@ class AStaticMeshActor;
 class ASkeletalMeshActor;
 class ASceneCapture2D;
 class UTextureRenderTarget2D;
+class UTexture2D;
 class UMaterialInstanceDynamic;
 class SNWSStoryPause;
 
@@ -64,6 +65,13 @@ struct FStoryHudSnapshot
 	bool bShowHoldProgress = false;
 	float HoldProgress = 0.f;
 	FString HoldLabel;
+	bool bCutscene = false;
+	UTexture2D* CutsceneTexture = nullptr;
+	float CutsceneShotTime = 0.f;
+	float CutsceneShotDuration = 1.f;
+	float CutsceneElapsed = 0.f;
+	int32 CutsceneShotIndex = 0;
+	FString CutsceneCaption;
 };
 
 /**
@@ -122,6 +130,10 @@ private:
 	void ToggleHouseFridge();
 	void OpenHouseFrontDoor();
 	void StartHouseEnding();
+	void StartHouseOutro();
+	void TickHouseOutro(float DeltaSeconds);
+	void StartSchoolCutscene();
+	void FinishSchoolCutscene(bool bSkipped);
 
 	UPROPERTY()
 	TObjectPtr<ANWSStoryPawn> StoryPawn;
@@ -164,6 +176,21 @@ private:
 
 	UPROPERTY()
 	TObjectPtr<UAudioComponent> HouseThemeAudio;
+
+	UPROPERTY()
+	TObjectPtr<USoundBase> HouseThemeDistortedSound;
+
+	UPROPERTY()
+	TObjectPtr<UAudioComponent> HouseThemeDistortedAudio;
+
+	UPROPERTY()
+	TObjectPtr<USoundBase> SchoolPianoSound;
+
+	UPROPERTY()
+	TObjectPtr<UAudioComponent> SchoolPianoAudio;
+
+	UPROPERTY()
+	TArray<TObjectPtr<UTexture2D>> SchoolCutsceneTextures;
 
 	UPROPERTY()
 	TArray<TObjectPtr<AActor>> HousePickables;
@@ -285,4 +312,13 @@ private:
 	float SandwichCraftProgress = 0.f;
 	bool bHouseEndingShown = false;
 	float HouseEndingStartedAt = 0.f;
+	float DreamSkipHold = 0.f;
+	float HouseThemeStartHouseTime = 0.f;
+	bool bHouseOutroActive = false;
+	float HouseOutroStartTime = 0.f;
+	bool bHouseCutsceneActive = false;
+	float HouseCutsceneElapsed = 0.f;
+	float HouseCutsceneSkipHold = 0.f;
+	int32 HouseCutsceneLoggedShot = -1;
+	bool bDevHouseOutro = false;
 };

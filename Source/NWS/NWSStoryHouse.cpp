@@ -21,6 +21,7 @@
 #include "Engine/SkyLight.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/StaticMeshActor.h"
+#include "Engine/Texture2D.h"
 #include "Engine/TextureRenderTarget2D.h"
 #include "Engine/World.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -57,6 +58,29 @@ namespace
 	const FVector HouseFrontDoorClosedCenter(720.f, -7.f, 114.f);
 	const float HouseFridgeBoxXRotation = -100.f;
 	const float HouseFrontDoorAngle = -100.f;
+	const float HouseOutroFadeDuration = 5.0f;
+
+	struct FSchoolCutsceneShot
+	{
+		float Duration;
+		int32 TextureIndex;
+		const TCHAR* Caption;
+	};
+	// Sum of durations = 56.0 s, matching the piano cue and its final bell at 50.0 s.
+	const FSchoolCutsceneShot SchoolCutsceneShots[] = {
+		{7.0f, 0, TEXT("Утро. Дорога в школу.")},
+		{6.0f, 1, TEXT("Класс. Все вокруг — как будто не настоящие.")},
+		{6.5f, 2, TEXT("Их лица стёрты. Кажется, они ничего не значат.")},
+		{7.5f, 3, TEXT("За окном, среди деревьев — кто-то высокий…")},
+		{4.0f, 4, TEXT("Сармат не верит своим глазам.")},
+		{0.4f, 5, TEXT("")},
+		{4.6f, 6, TEXT("Моргнул. Там уже никого нет.")},
+		{8.0f, 7, TEXT("Большая перемена. Он должен проверить, кто там стоял.")},
+		{6.0f, 8, TEXT("Он выходит во двор. Только деревья и ветер.")},
+		{6.0f, 9, TEXT("Прозвенел звонок.")},
+	};
+	const int32 SchoolCutsceneShotCount = UE_ARRAY_COUNT(SchoolCutsceneShots);
+	const float SchoolCutsceneTotalDuration = 56.0f;
 
 	struct FHouseKit
 	{
@@ -1499,14 +1523,33 @@ void ANWSStoryPlayerController::BeginHouseScene()
 	SandwichCraftProgress = 0.f;
 	bHouseEndingShown = false;
 	HouseEndingStartedAt = 0.f;
+	DreamSkipHold = 0.f;
+	HouseThemeStartHouseTime = 0.f;
+	HouseThemeDistortedAudio = nullptr;
+	SchoolPianoAudio = nullptr;
+	bHouseOutroActive = false;
+	HouseOutroStartTime = 0.f;
+	bHouseCutsceneActive = false;
+	HouseCutsceneElapsed = 0.f;
+	HouseCutsceneSkipHold = 0.f;
+	HouseCutsceneLoggedShot = -1;
 	bShowMouseCursor = false;
 	FInputModeGameOnly InputMode;
 	SetInputMode(InputMode);
 	bDevAutoHouse = FParse::Param(FCommandLine::Get(), TEXT("NWSDevHouseAuto"));
 	bDevHouseTour = FParse::Param(FCommandLine::Get(), TEXT("NWSDevHouseTour"));
+	bDevHouseOutro = FParse::Param(FCommandLine::Get(), TEXT("NWSDevHouseOutro"));
 	DevHouseStop = 0;
 	DevHouseStopTime = 0.f;
 	HouseLogAccum = 0.f;
+	SchoolCutsceneTextures.Reset();
+	for (int32 i = 0; i < SchoolCutsceneShotCount; ++i)
+	{
+		const FString Path = FString::Printf(TEXT("/Game/NWS/Story/Cutscene/T_SchoolCutscene%02d.T_SchoolCutscene%02d"), i, i);
+		UTexture2D* Texture = LoadObject<UTexture2D>(nullptr, *Path);
+		if (Texture) { SchoolCutsceneTextures.Add(Texture); }
+	}
+	UE_LOG(LogNWS, Log, TEXT("NWS STORY: school cutscene textures loaded: %d / %d"), SchoolCutsceneTextures.Num(), SchoolCutsceneShotCount);
 	BuildHouseWorld();
 	SpawnHousePawn();
 	CreateStoryHud();
@@ -1659,6 +1702,43 @@ void ANWSStoryPlayerController::UpdateHouseHudSnapshot()
 	const float FadeT = FMath::Clamp(HouseTime / HouseWakeFadeTime, 0.f, 1.f);
 	Next.FadeAlpha = bHouseWakeFinished ? 0.f : 1.f - FadeT * FadeT * (3.f - 2.f * FadeT);
 
+	if (bHouseOutroActive)
+	{
+		Next.CrosshairAlpha = 0.f;
+		Next.FadeAlpha = 0.f;
+		Next.bCarryingItem = false;
+		Next.bChargingThrow = false;
+		Next.ThrowCharge = 0.f;
+		AimedHouseIndex = INDEX_NONE;
+		AimedHouseInteract = EHouseInteractKind::None;
+		if (bHouseCutsceneActive)
+		{
+			int32 Shot = 0;
+			float Local = HouseCutsceneElapsed;
+			while (Shot < SchoolCutsceneShotCount - 1 && Local >= SchoolCutsceneShots[Shot].Duration)
+			{
+				Local -= SchoolCutsceneShots[Shot].Duration;
+				++Shot;
+			}
+			Next.bCutscene = true;
+			Next.CutsceneElapsed = HouseCutsceneElapsed;
+			Next.CutsceneShotIndex = Shot;
+			Next.CutsceneShotTime = Local;
+			Next.CutsceneShotDuration = SchoolCutsceneShots[Shot].Duration;
+			Next.CutsceneCaption = FString(SchoolCutsceneShots[Shot].Caption);
+			Next.CutsceneTexture = SchoolCutsceneTextures.IsValidIndex(Shot) ? SchoolCutsceneTextures[Shot].Get() : nullptr;
+			Next.bShowHoldProgress = true;
+			Next.HoldProgress = FMath::Clamp(HouseCutsceneSkipHold / 1.0f, 0.f, 1.f);
+			Next.HoldLabel = FString(TEXT("УДЕРЖИВАЙТЕ X — ПРОПУСТИТЬ КАТ-СЦЕНУ"));
+		}
+		else
+		{
+			const float OutT = FMath::Clamp((HouseTime - HouseOutroStartTime) / HouseOutroFadeDuration, 0.f, 1.f);
+			Next.FadeAlpha = FMath::Pow(OutT, 1.25f);
+		}
+		HudSnapshot = Next;
+		return;
+	}
 	if (bHouseEndingShown)
 	{
 		Next.bEnding = true;
@@ -1954,6 +2034,14 @@ void ANWSStoryPlayerController::PickUpHouseObject(AActor* Actor)
 				Movement->StopMovementImmediately();
 			}
 		}
+		if (HouseThemeDistortedSound)
+		{
+			const float Position = FMath::Fmod(FMath::Max(0.f, HouseTime - HouseThemeStartHouseTime), 120.f);
+			HouseThemeDistortedAudio = UGameplayStatics::SpawnSound2D(this, HouseThemeDistortedSound, 0.05f,
+				1.f, Position, nullptr, false, false);
+			UE_LOG(LogNWS, Log, TEXT("NWS AUDIO: distortion layer started at %.2fs (playing=%d)."), Position,
+				HouseThemeDistortedAudio && HouseThemeDistortedAudio->IsPlaying() ? 1 : 0);
+		}
 		UE_LOG(LogNWS, Log, TEXT("NWS STORY: knife gaze vision started."));
 	}
 }
@@ -2156,6 +2244,18 @@ void ANWSStoryPlayerController::TickHouseKnifeVision(float DeltaSeconds)
 	Knife->SetActorLocationAndRotation(Loc, Rot, false, nullptr, ETeleportType::TeleportPhysics);
 	const float T = FMath::Clamp(KnifeVisionTime / 10.f, 0.f, 1.f);
 	HouseVisionDarkness = 0.82f * FMath::Pow(T, 1.2f);
+	// Let the clean theme sink under a progressively louder, slowing, corrupted copy.
+	const float Warp = Ease(FMath::Clamp((KnifeVisionTime - 0.35f) / 7.8f, 0.f, 1.f));
+	if (HouseThemeAudio)
+	{
+		HouseThemeAudio->SetVolumeMultiplier(FMath::Lerp(0.92f, 0.12f, Warp));
+		HouseThemeAudio->SetPitchMultiplier(1.0f);
+	}
+	if (HouseThemeDistortedAudio)
+	{
+		HouseThemeDistortedAudio->SetVolumeMultiplier(FMath::Lerp(0.05f, 0.94f, Warp));
+		HouseThemeDistortedAudio->SetPitchMultiplier(FMath::Lerp(1.0f, 0.84f, Warp));
+	}
 	if (KnifeVisionTime >= 10.f)
 	{
 		Knife->SetActorHiddenInGame(true);
@@ -2165,6 +2265,17 @@ void ANWSStoryPlayerController::TickHouseKnifeVision(float DeltaSeconds)
 		HouseVisionDarkness = 0.82f;
 		bHouseChargingThrow = false;
 		HouseThrowCharge = 0.f;
+		if (HouseThemeDistortedAudio)
+		{
+			HouseThemeDistortedAudio->Stop();
+			HouseThemeDistortedAudio->DestroyComponent();
+			HouseThemeDistortedAudio = nullptr;
+		}
+		if (HouseThemeAudio)
+		{
+			HouseThemeAudio->SetVolumeMultiplier(0.92f);
+			HouseThemeAudio->SetPitchMultiplier(1.0f);
+		}
 		UE_LOG(LogNWS, Log, TEXT("NWS STORY: knife gaze finished after 10.0s; knife hidden; screen returns to normal."));
 	}
 }
@@ -2299,12 +2410,119 @@ void ANWSStoryPlayerController::OpenHouseFrontDoor()
 	UE_LOG(LogNWS, Log, TEXT("NWS STORY: front door opened."));
 }
 
+void ANWSStoryPlayerController::StartHouseOutro()
+{
+	if (bHouseOutroActive || bHouseCutsceneActive || bHouseEndingShown) { return; }
+	bHouseOutroActive = true;
+	bHouseCutsceneActive = false;
+	HouseOutroStartTime = HouseTime;
+	HouseCutsceneElapsed = 0.f;
+	HouseCutsceneSkipHold = 0.f;
+	HouseCutsceneLoggedShot = -1;
+	if (HouseThemeAudio && HouseThemeAudio->IsPlaying())
+	{
+		HouseThemeAudio->FadeOut(4.2f, 0.f);
+	}
+	if (StoryPawn)
+	{
+		if (UCharacterMovementComponent* Movement = StoryPawn->GetCharacterMovement())
+		{
+			Movement->StopMovementImmediately();
+		}
+	}
+	UE_LOG(LogNWS, Log, TEXT("NWS STORY: Sarmat has left the house. Five-second fade before the school cutscene begins."));
+}
+
+void ANWSStoryPlayerController::StartSchoolCutscene()
+{
+	if (!bHouseOutroActive || bHouseCutsceneActive) { return; }
+	bHouseCutsceneActive = true;
+	HouseCutsceneElapsed = 0.f;
+	HouseCutsceneSkipHold = 0.f;
+	HouseCutsceneLoggedShot = -1;
+	if (SchoolPianoSound)
+	{
+		SchoolPianoAudio = UGameplayStatics::SpawnSound2D(this, SchoolPianoSound, 0.86f, 1.f, 0.f, nullptr, false, false);
+		UE_LOG(LogNWS, Log, TEXT("NWS STORY: school cutscene started; piano playing=%d."),
+			SchoolPianoAudio && SchoolPianoAudio->IsPlaying() ? 1 : 0);
+	}
+	else
+	{
+		UE_LOG(LogNWS, Warning, TEXT("NWS STORY: school cutscene started, but the piano sound is missing."));
+	}
+}
+
+void ANWSStoryPlayerController::FinishSchoolCutscene(bool bSkipped)
+{
+	if (!bHouseOutroActive) { return; }
+	if (SchoolPianoAudio)
+	{
+		SchoolPianoAudio->Stop();
+		SchoolPianoAudio->DestroyComponent();
+		SchoolPianoAudio = nullptr;
+	}
+	bHouseCutsceneActive = false;
+	bHouseOutroActive = false;
+	HouseCutsceneSkipHold = 0.f;
+	UE_LOG(LogNWS, Log, TEXT("NWS STORY: school cutscene finished (skipped=%d)."), bSkipped ? 1 : 0);
+	StartHouseEnding();
+	UpdateHouseHudSnapshot();
+}
+
+void ANWSStoryPlayerController::TickHouseOutro(float DeltaSeconds)
+{
+	if (!bHouseOutroActive) { return; }
+	if (!bHouseCutsceneActive)
+	{
+		if (HouseTime - HouseOutroStartTime >= HouseOutroFadeDuration)
+		{
+			StartSchoolCutscene();
+		}
+		else
+		{
+			UpdateHouseHudSnapshot();
+			return;
+		}
+	}
+	HouseCutsceneElapsed += DeltaSeconds;
+	int32 Shot = 0;
+	float Local = HouseCutsceneElapsed;
+	while (Shot < SchoolCutsceneShotCount - 1 && Local >= SchoolCutsceneShots[Shot].Duration)
+	{
+		Local -= SchoolCutsceneShots[Shot].Duration;
+		++Shot;
+	}
+	if (Shot != HouseCutsceneLoggedShot)
+	{
+		HouseCutsceneLoggedShot = Shot;
+		UE_LOG(LogNWS, Log, TEXT("NWS CUTSCENE: shot=%d elapsed=%.2f."), Shot, HouseCutsceneElapsed);
+	}
+	if (IsInputKeyDown(EKeys::X))
+	{
+		HouseCutsceneSkipHold += DeltaSeconds;
+		if (HouseCutsceneSkipHold >= 1.0f)
+		{
+			FinishSchoolCutscene(true);
+			return;
+		}
+	}
+	else
+	{
+		HouseCutsceneSkipHold = 0.f;
+	}
+	if (HouseCutsceneElapsed >= SchoolCutsceneTotalDuration)
+	{
+		FinishSchoolCutscene(false);
+		return;
+	}
+	UpdateHouseHudSnapshot();
+}
+
 void ANWSStoryPlayerController::StartHouseEnding()
 {
 	if (bHouseEndingShown) { return; }
 	bHouseEndingShown = true;
 	HouseEndingStartedAt = HouseTime;
-	if (HouseThemeAudio) { HouseThemeAudio->FadeOut(1.8f, 0.f); }
 	if (StoryPawn)
 	{
 		if (UCharacterMovementComponent* Movement = StoryPawn->GetCharacterMovement())
@@ -2329,13 +2547,16 @@ void ANWSStoryPlayerController::LogHouseDevState(float DeltaSeconds)
 	}
 	UE_LOG(LogNWS, Log, TEXT("NWS HOUSE DEV: pos=(%.0f,%.0f,%.0f) yaw=%.1f pitch=%.1f aimed=%s"),
 		L.X, L.Y, L.Z, R.Yaw, R.Pitch, *Aimed);
-	UE_LOG(LogNWS, Log, TEXT("NWS QUEST DEV: stage=%d held=%d interact=%d books=%d%d%d items=%d%d%d%d sandwich=%d fridge=%d frontdoor=%d vision=%d knifeT=%.2f dark=%.2f progress=%.2f music=%d"),
+	UE_LOG(LogNWS, Log, TEXT("NWS QUEST DEV: stage=%d held=%d interact=%d books=%d%d%d items=%d%d%d%d sandwich=%d fridge=%d frontdoor=%d vision=%d knifeT=%.2f dark=%.2f progress=%.2f music=%d distVol=%.2f cleanVol=%.2f distPlaying=%d"),
 		QuestStage, (int32)HeldQuestItem, (int32)AimedHouseInteract,
 		bBook1Placed ? 1 : 0, bBook2Placed ? 1 : 0, bBook3Placed ? 1 : 0,
 		bBoardPlaced ? 1 : 0, bKnifePlaced ? 1 : 0, bBreadPlaced ? 1 : 0, bButterPlaced ? 1 : 0,
 		bSandwichMade ? 1 : 0, bFridgeOpen ? 1 : 0, bFrontDoorOpen ? 1 : 0, bKnifeVisionActive ? 1 : 0,
 		KnifeVisionTime, HouseVisionDarkness, SandwichCraftProgress,
-		HouseThemeAudio && HouseThemeAudio->IsPlaying() ? 1 : 0);
+		HouseThemeAudio && HouseThemeAudio->IsPlaying() ? 1 : 0,
+		HouseThemeDistortedAudio ? HouseThemeDistortedAudio->VolumeMultiplier : 0.f,
+		HouseThemeAudio ? HouseThemeAudio->VolumeMultiplier : 0.f,
+		HouseThemeDistortedAudio && HouseThemeDistortedAudio->IsPlaying() ? 1 : 0);
 }
 
 void ANWSStoryPlayerController::TickHouse(float DeltaSeconds)
@@ -2375,6 +2596,8 @@ void ANWSStoryPlayerController::TickHouse(float DeltaSeconds)
 				{
 					// Start immediately at an audible level. The previous near-silent
 					// SpawnSound2D + FadeIn combination never became audible in play.
+					HouseThemeStartHouseTime = HouseTime;
+					HouseThemeDistortedAudio = nullptr;
 					HouseThemeAudio = UGameplayStatics::SpawnSound2D(this, HouseThemeSound, 0.92f, 1.f, 0.f, nullptr, false, false);
 					UE_LOG(LogNWS, Log, TEXT("NWS STORY: house exploration theme started (Слишком тихо, 2:00 loop), playing=%d."),
 						HouseThemeAudio && HouseThemeAudio->IsPlaying() ? 1 : 0);
@@ -2388,6 +2611,12 @@ void ANWSStoryPlayerController::TickHouse(float DeltaSeconds)
 		return;
 	}
 
+	if (bHouseOutroActive)
+	{
+		TickHouseOutro(DeltaSeconds);
+		StoryHudWidget->Invalidate(EInvalidateWidgetReason::Paint);
+		return;
+	}
 	if (bHouseEndingShown)
 	{
 		if (WasInputKeyJustPressed(EKeys::Escape) || WasInputKeyJustPressed(EKeys::Enter) || WasInputKeyJustPressed(EKeys::SpaceBar))
@@ -2422,6 +2651,13 @@ void ANWSStoryPlayerController::TickHouse(float DeltaSeconds)
 		return;
 	}
 	UpdateHouseDeviceAnimations(DeltaSeconds);
+	if (bDevHouseOutro && !bHouseOutroActive && !bHouseEndingShown)
+	{
+		StartHouseOutro();
+		UpdateHouseHudSnapshot();
+		StoryHudWidget->Invalidate(EInvalidateWidgetReason::Paint);
+		return;
+	}
 
 	if (bDevHouseTour)
 	{
@@ -2582,7 +2818,7 @@ void ANWSStoryPlayerController::TickHouse(float DeltaSeconds)
 		const FVector P = StoryPawn->GetActorLocation();
 		if (P.Y < -45.f && P.X > 600.f && P.X < 840.f)
 		{
-			StartHouseEnding();
+			StartHouseOutro();
 			UpdateHouseHudSnapshot();
 			StoryPawn->SetMirrorBodyWalking(false);
 			UpdateHouseMirrors();

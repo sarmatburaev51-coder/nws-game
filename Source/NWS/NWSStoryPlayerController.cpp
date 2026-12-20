@@ -144,6 +144,10 @@ ANWSStoryPlayerController::ANWSStoryPlayerController()
 	if (PantFinder.Succeeded()) { PantSound = PantFinder.Object; }
 	static ConstructorHelpers::FObjectFinder<USoundBase> HouseThemeFinder(TEXT("/Game/NWS/Story/SW_StoryHouseTheme.SW_StoryHouseTheme"));
 	if (HouseThemeFinder.Succeeded()) { HouseThemeSound = HouseThemeFinder.Object; }
+	static ConstructorHelpers::FObjectFinder<USoundBase> HouseThemeDistortFinder(TEXT("/Game/NWS/Story/SW_StoryHouseThemeDistort.SW_StoryHouseThemeDistort"));
+	if (HouseThemeDistortFinder.Succeeded()) { HouseThemeDistortedSound = HouseThemeDistortFinder.Object; }
+	static ConstructorHelpers::FObjectFinder<USoundBase> SchoolPianoFinder(TEXT("/Game/NWS/Story/SW_StorySchoolPiano.SW_StorySchoolPiano"));
+	if (SchoolPianoFinder.Succeeded()) { SchoolPianoSound = SchoolPianoFinder.Object; }
 }
 
 void ANWSStoryPlayerController::BeginPlay()
@@ -176,6 +180,7 @@ void ANWSStoryPlayerController::BeginPlay()
 		WindAudio = UGameplayStatics::SpawnSound2D(this, WindSound, 0.24f, 1.f, 0.f, nullptr, false, false);
 	}
 	StoryTime = 0.f;
+	DreamSkipHold = 0.f;
 	UpdateHudSnapshot();
 	UE_LOG(LogNWS, Log, TEXT("NWS STORY: Chapter I scene ready."));
 }
@@ -203,7 +208,8 @@ void ANWSStoryPlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason
 
 void ANWSStoryPlayerController::StopStoryAudio()
 {
-	for (UAudioComponent* Audio : { WindAudio.Get(), TensionAudio.Get(), KillMusicAudio.Get(), PantAudio.Get(), HouseThemeAudio.Get() })
+	for (UAudioComponent* Audio : { WindAudio.Get(), TensionAudio.Get(), KillMusicAudio.Get(), PantAudio.Get(), HouseThemeAudio.Get(),
+		HouseThemeDistortedAudio.Get(), SchoolPianoAudio.Get() })
 	{
 		if (Audio)
 		{
@@ -216,6 +222,8 @@ void ANWSStoryPlayerController::StopStoryAudio()
 	KillMusicAudio = nullptr;
 	PantAudio = nullptr;
 	HouseThemeAudio = nullptr;
+	HouseThemeDistortedAudio = nullptr;
+	SchoolPianoAudio = nullptr;
 }
 
 void ANWSStoryPlayerController::BuildStoryWorld()
@@ -692,6 +700,12 @@ void ANWSStoryPlayerController::UpdateHudSnapshot()
 			}
 		}
 	}
+	if (!bStabStarted && !bHouseTransitionRequested)
+	{
+		Next.bShowHoldProgress = true;
+		Next.HoldProgress = FMath::Clamp(DreamSkipHold / 1.15f, 0.f, 1.f);
+		Next.HoldLabel = FString(TEXT("УДЕРЖИВАЙТЕ X — ПРОПУСТИТЬ СОН"));
+	}
 	HudSnapshot = Next;
 }
 
@@ -702,7 +716,7 @@ void ANWSStoryPlayerController::Tick(float DeltaSeconds)
 	{
 		PauseToggleGuard = FMath::Max(0.f, PauseToggleGuard - DeltaSeconds);
 	}
-	if (!bPauseMenuOpen && !bHouseEndingShown && PauseToggleGuard <= 0.f && !bReturningToMenu && !bHouseTransitionRequested
+	if (!bPauseMenuOpen && !bHouseEndingShown && !bHouseOutroActive && PauseToggleGuard <= 0.f && !bReturningToMenu && !bHouseTransitionRequested
 		&& StoryPawn && StoryHudWidget.IsValid() && WasInputKeyJustPressed(EKeys::Escape))
 	{
 		OpenStoryPause();
@@ -722,6 +736,26 @@ void ANWSStoryPlayerController::Tick(float DeltaSeconds)
 		return;
 	}
 	StoryTime += DeltaSeconds;
+
+	// Holding X skips the opening nightmare at any time before the stab begins.
+	if (!bHouseTransitionRequested && !bStabStarted)
+	{
+		if (IsInputKeyDown(EKeys::X))
+		{
+			DreamSkipHold += DeltaSeconds;
+			if (DreamSkipHold >= 1.15f)
+			{
+				DreamSkipHold = 0.f;
+				UE_LOG(LogNWS, Log, TEXT("NWS STORY: opening dream skipped by holding X."));
+				OpenHouseScene();
+				return;
+			}
+		}
+		else
+		{
+			DreamSkipHold = 0.f;
+		}
+	}
 
 	if (bHouseTransitionRequested)
 	{

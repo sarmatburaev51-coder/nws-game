@@ -101,6 +101,10 @@ void ANWSStoryPlayerController::OpenStoryPause()
 	{
 		HouseThemeAudio->SetPaused(true);
 	}
+	if (HouseThemeDistortedAudio)
+	{
+		HouseThemeDistortedAudio->SetPaused(true);
+	}
 	UE_LOG(LogNWS, Log, TEXT("NWS STORY: pause menu opened."));
 }
 
@@ -126,6 +130,10 @@ void ANWSStoryPlayerController::CloseStoryPause()
 	if (HouseThemeAudio)
 	{
 		HouseThemeAudio->SetPaused(false);
+	}
+	if (HouseThemeDistortedAudio)
+	{
+		HouseThemeDistortedAudio->SetPaused(false);
 	}
 	UE_LOG(LogNWS, Log, TEXT("NWS STORY: pause menu closed."));
 }
