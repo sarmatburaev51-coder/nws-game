@@ -216,6 +216,12 @@ void ANWSPlayerController::BeginPlay()
 				UGameplayStatics::OpenLevel(this, FName(TEXT("/Game/NWS/Maps/L_StoryHouse")), true,
 					TEXT("game=/Script/NWS.NWSStoryGameMode"));
 			}
+			else if (FParse::Param(FCommandLine::Get(), TEXT("NWSDevForest")))
+			{
+				bPlayRequested = true;
+				UGameplayStatics::OpenLevel(this, FName(TEXT("/Game/NWS/Maps/L_StoryForest")), true,
+					TEXT("game=/Script/NWS.NWSStoryGameMode"));
+			}
 		}
 		else if (GetNetMode() == NM_ListenServer && GetWorld()->GetGameState<ANWSMultiplayerGameState>() == nullptr)
 		{
@@ -451,7 +457,7 @@ void ANWSPlayerController::ShowMainMenu()
 	Menu->FocusPlayButton();
 	StartMenuMusic();
 
-	UE_LOG(LogNWS, Log, TEXT("NWS: Main menu is ready (version 5.13 ALPHA)."));
+	UE_LOG(LogNWS, Log, TEXT("NWS: Main menu is ready (version 5.14 ALPHA)."));
 }
 
 void ANWSPlayerController::HideMainMenu()

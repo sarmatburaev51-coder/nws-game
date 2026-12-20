@@ -2501,8 +2501,16 @@ void ANWSStoryPlayerController::FinishSchoolCutscene(bool bSkipped)
 	bHouseOutroActive = false;
 	HouseCutsceneSkipHold = 0.f;
 	UE_LOG(LogNWS, Log, TEXT("NWS STORY: school cutscene finished (skipped=%d)."), bSkipped ? 1 : 0);
-	StartHouseEnding();
-	UpdateHouseHudSnapshot();
+	OpenForestScene();
+}
+
+void ANWSStoryPlayerController::OpenForestScene()
+{
+	if (bReturningToMenu) { return; }
+	StopStoryAudio();
+	UE_LOG(LogNWS, Log, TEXT("NWS STORY: school cutscene is over; opening L_StoryForest at the school gates."));
+	UGameplayStatics::OpenLevel(this, FName(TEXT("/Game/NWS/Maps/L_StoryForest")), true,
+		TEXT("game=/Script/NWS.NWSStoryGameMode"));
 }
 
 void ANWSStoryPlayerController::TickHouseOutro(float DeltaSeconds)

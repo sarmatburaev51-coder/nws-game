@@ -15,6 +15,12 @@ class UTextureRenderTarget2D;
 class UTexture2D;
 class UMaterialInstanceDynamic;
 class SNWSStoryPause;
+class ADirectionalLight;
+class ASkyLight;
+class AExponentialHeightFog;
+class APointLight;
+class APostProcessVolume;
+class UInstancedStaticMeshComponent;
 
 /** Quest items for the school-morning sequence. */
 enum class EHouseQuestItem : uint8
@@ -73,6 +79,9 @@ struct FStoryHudSnapshot
 	int32 CutsceneShotIndex = 0;
 	FString CutsceneCaption;
 	float CutsceneCaptionAlpha = 1.f;
+	bool bForestMode = false;
+	UTexture2D* ForestStaticTexture = nullptr;
+	float ForestStaticAlpha = 0.f;
 };
 
 /**
@@ -135,6 +144,20 @@ private:
 	void TickHouseOutro(float DeltaSeconds);
 	void StartSchoolCutscene();
 	void FinishSchoolCutscene(bool bSkipped);
+	void OpenForestScene();
+	void BeginForestScene();
+	void BuildForestWorld();
+	void SpawnForestPawn();
+	void TickForest(float DeltaSeconds);
+	void UpdateForestEnvironment(float DeltaSeconds);
+	void UpdateForestHudSnapshot();
+	void LogForestDevState(float DeltaSeconds);
+	void UpdateForestStreaming(bool bForce = false);
+	void RegenerateForestBehind();
+	void RebuildForestInstances();
+	void TriggerForestFinale();
+	void FinishForestFinale();
+	FVector ChooseForestRevealPoint() const;
 
 	UPROPERTY()
 	TObjectPtr<ANWSStoryPawn> StoryPawn;
@@ -192,6 +215,66 @@ private:
 
 	UPROPERTY()
 	TArray<TObjectPtr<UTexture2D>> SchoolCutsceneTextures;
+
+	UPROPERTY()
+	TObjectPtr<USoundBase> SlenderStaticSound;
+
+	UPROPERTY()
+	TObjectPtr<UAudioComponent> SlenderStaticAudio;
+
+	UPROPERTY()
+	TObjectPtr<UAudioComponent> ForestWindAudio;
+
+	UPROPERTY()
+	TObjectPtr<ADirectionalLight> ForestSun;
+
+	UPROPERTY()
+	TObjectPtr<ADirectionalLight> ForestMoon;
+
+	UPROPERTY()
+	TObjectPtr<ASkyLight> ForestSkyLight;
+
+	UPROPERTY()
+	TObjectPtr<AExponentialHeightFog> ForestFog;
+
+	UPROPERTY()
+	TObjectPtr<APostProcessVolume> ForestPostProcess;
+
+	UPROPERTY()
+	TObjectPtr<APointLight> ForestSlenderLight;
+
+	UPROPERTY()
+	TObjectPtr<AActor> ForestSlenderRoot;
+
+	UPROPERTY()
+	TObjectPtr<AActor> ForestGroundActor;
+
+	UPROPERTY()
+	TObjectPtr<AActor> ForestInstancesActor;
+
+	UPROPERTY()
+	TObjectPtr<UInstancedStaticMeshComponent> ForestTrunks;
+
+	UPROPERTY()
+	TObjectPtr<UInstancedStaticMeshComponent> ForestBirchTrunks;
+
+	UPROPERTY()
+	TObjectPtr<UInstancedStaticMeshComponent> ForestPineDark;
+
+	UPROPERTY()
+	TObjectPtr<UInstancedStaticMeshComponent> ForestPineLight;
+
+	UPROPERTY()
+	TObjectPtr<UInstancedStaticMeshComponent> ForestShrubs;
+
+	UPROPERTY()
+	TObjectPtr<UInstancedStaticMeshComponent> ForestRocks;
+
+	UPROPERTY()
+	TObjectPtr<UInstancedStaticMeshComponent> ForestGroundPatches;
+
+	UPROPERTY()
+	TArray<TObjectPtr<UTexture2D>> ForestStaticTextures;
 
 	UPROPERTY()
 	TArray<TObjectPtr<AActor>> HousePickables;
@@ -322,4 +405,27 @@ private:
 	float HouseCutsceneSkipHold = 0.f;
 	int32 HouseCutsceneLoggedShot = -1;
 	bool bDevHouseOutro = false;
+
+	// School forest / finale state.
+	bool bForestMode = false;
+	bool bForestEndingShown = false;
+	bool bForestFinaleActive = false;
+	bool bForestDeep = false;
+	float ForestTime = 0.f;
+	float ForestEndingStartedAt = 0.f;
+	float ForestTimeScale = 1.f;
+	float ForestFinaleAt = 600.f;
+	float ForestFinaleElapsed = 0.f;
+	float ForestFinaleDuration = 8.31f;
+	float ForestTurnAccum = 0.f;
+	float ForestLastYaw = 0.f;
+	float ForestRegenCooldown = 0.f;
+	float ForestStreamTimer = 0.f;
+	float ForestLogAccum = 0.f;
+	float ForestWarmupTimer = 0.f;
+	int32 ForestCellX = 1000000;
+	int32 ForestCellY = 1000000;
+	bool bDevForestAuto = false;
+	TMap<FIntPoint, int32> ForestCellEpochs;
+	TSet<FIntPoint> ForestActiveCells;
 };

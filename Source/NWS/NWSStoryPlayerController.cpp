@@ -148,6 +148,8 @@ ANWSStoryPlayerController::ANWSStoryPlayerController()
 	if (HouseThemeDistortFinder.Succeeded()) { HouseThemeDistortedSound = HouseThemeDistortFinder.Object; }
 	static ConstructorHelpers::FObjectFinder<USoundBase> SchoolPianoFinder(TEXT("/Game/NWS/Story/SW_StorySchoolPiano.SW_StorySchoolPiano"));
 	if (SchoolPianoFinder.Succeeded()) { SchoolPianoSound = SchoolPianoFinder.Object; }
+	static ConstructorHelpers::FObjectFinder<USoundBase> SlenderStaticFinder(TEXT("/Game/NWS/Story/SW_ForestSlenderStatic.SW_ForestSlenderStatic"));
+	if (SlenderStaticFinder.Succeeded()) { SlenderStaticSound = SlenderStaticFinder.Object; }
 }
 
 void ANWSStoryPlayerController::BeginPlay()
@@ -167,6 +169,11 @@ void ANWSStoryPlayerController::BeginPlay()
 	if (LevelName == TEXT("L_StoryHouse"))
 	{
 		BeginHouseScene();
+		return;
+	}
+	if (LevelName == TEXT("L_StoryForest"))
+	{
+		BeginForestScene();
 		return;
 	}
 
@@ -209,7 +216,7 @@ void ANWSStoryPlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason
 void ANWSStoryPlayerController::StopStoryAudio()
 {
 	for (UAudioComponent* Audio : { WindAudio.Get(), TensionAudio.Get(), KillMusicAudio.Get(), PantAudio.Get(), HouseThemeAudio.Get(),
-		HouseThemeDistortedAudio.Get(), SchoolPianoAudio.Get() })
+		HouseThemeDistortedAudio.Get(), SchoolPianoAudio.Get(), SlenderStaticAudio.Get(), ForestWindAudio.Get() })
 	{
 		if (Audio)
 		{
@@ -224,6 +231,8 @@ void ANWSStoryPlayerController::StopStoryAudio()
 	HouseThemeAudio = nullptr;
 	HouseThemeDistortedAudio = nullptr;
 	SchoolPianoAudio = nullptr;
+	SlenderStaticAudio = nullptr;
+	ForestWindAudio = nullptr;
 }
 
 void ANWSStoryPlayerController::BuildStoryWorld()
@@ -716,7 +725,8 @@ void ANWSStoryPlayerController::Tick(float DeltaSeconds)
 	{
 		PauseToggleGuard = FMath::Max(0.f, PauseToggleGuard - DeltaSeconds);
 	}
-	if (!bPauseMenuOpen && !bHouseEndingShown && !bHouseOutroActive && PauseToggleGuard <= 0.f && !bReturningToMenu && !bHouseTransitionRequested
+	if (!bPauseMenuOpen && !bHouseEndingShown && !bHouseOutroActive && !bForestEndingShown && !bForestFinaleActive
+		&& PauseToggleGuard <= 0.f && !bReturningToMenu && !bHouseTransitionRequested
 		&& StoryPawn && StoryHudWidget.IsValid() && WasInputKeyJustPressed(EKeys::Escape))
 	{
 		OpenStoryPause();
@@ -724,6 +734,11 @@ void ANWSStoryPlayerController::Tick(float DeltaSeconds)
 	}
 	if (bPauseMenuOpen)
 	{
+		return;
+	}
+	if (bForestMode)
+	{
+		TickForest(DeltaSeconds);
 		return;
 	}
 	if (bHouseMode)

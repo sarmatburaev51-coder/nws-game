@@ -183,7 +183,9 @@ int32 SNWSStoryHud::OnPaint(
 	// Very quiet chapter / control captions, leaving the scene uncluttered.
 	if (CrossAlpha > 0.01f)
 	{
-		const FString ControlsText = Snapshot.bHouseMode
+		const FString ControlsText = Snapshot.bForestMode
+			? FString(TEXT("WASD — идти     SHIFT — бежать     ПРОБЕЛ — прыжок     ESC — пауза"))
+			: Snapshot.bHouseMode
 			? FString(TEXT("WASD — идти     SHIFT — бежать     ПРОБЕЛ — прыжок     F — поднять     ПКМ — зажать и отпустить (бросок)     ESC — пауза"))
 			: FString(TEXT("WASD — идти     МЫШЬ — смотреть     F — взаимодействовать     ESC — пауза"));
 		const FSlateFontInfo TitleFont = HudFont("Bold", 11.f, 180);
@@ -257,8 +259,9 @@ int32 SNWSStoryHud::OnPaint(
 		const TArray<FString> DetailLines = Snapshot.ObjectiveDetail.IsEmpty()
 			? TArray<FString>()
 			: WrapText(Snapshot.ObjectiveDetail, DetailFont, InnerW);
-		const float DetailY = PanelY + 172.f;
-		const float PanelH = 172.f + (DetailLines.Num() > 0 ? DetailLines.Num() * 19.f + 8.f : 0.f) + 16.f;
+		const int32 ItemCount = FMath::Min(Snapshot.ObjectiveItems.Num(), 3);
+		const float DetailY = PanelY + 86.f + ItemCount * 27.f + (ItemCount > 0 ? 4.f : 0.f);
+		const float PanelH = (DetailY - PanelY) + (DetailLines.Num() > 0 ? DetailLines.Num() * 19.f + 8.f : 0.f) + 16.f;
 		Fill(LayerId + 1, PanelX, PanelY, PanelW, PanelH, FLinearColor(0.025f, 0.026f, 0.032f, 0.70f * A));
 		Fill(LayerId + 2, PanelX, PanelY, 3.f, PanelH, FLinearColor(0.68f, 0.085f, 0.065f, 0.95f * A));
 		Fill(LayerId + 2, PanelX + 22.f, PanelY + 72.f, 34.f, 2.f, FLinearColor(0.68f, 0.085f, 0.065f, 0.95f * A));
@@ -416,6 +419,20 @@ int32 SNWSStoryHud::OnPaint(
 			FLinearColor(0.015f, 0.015f, 0.018f, 0.78f));
 		DrawCenteredText(LayerId + 9, HoldText, HoldFont, CenterX, BarY - 22.f,
 			FLinearColor(0.97f, 0.96f, 0.92f, 0.98f));
+	}
+
+	// Analogue TV static gradually taking over the whole screen at the end of the forest.
+	if (Snapshot.bForestMode && Snapshot.ForestStaticAlpha > 0.001f && Snapshot.ForestStaticTexture)
+	{
+		FSlateBrush NoiseBrush;
+		NoiseBrush.DrawAs = ESlateBrushDrawType::Image;
+		NoiseBrush.SetResourceObject(Snapshot.ForestStaticTexture);
+		NoiseBrush.ImageSize = FVector2D(640.f, 360.f);
+		NoiseBrush.Tiling = ESlateBrushTileType::NoTile;
+		const float StaticA = FMath::Clamp(Snapshot.ForestStaticAlpha, 0.f, 1.f);
+		FSlateDrawElement::MakeBox(OutDrawElements, LayerId + 19,
+			AllottedGeometry.ToPaintGeometry(FVector2f(static_cast<float>(Size.X), static_cast<float>(Size.Y)), FSlateLayoutTransform(FVector2f(0.f, 0.f))),
+			&NoiseBrush, ESlateDrawEffect::None, FLinearColor(1.f, 1.f, 1.f, StaticA));
 	}
 
 	// Opening fade from black and the knife-impact fade to black.
