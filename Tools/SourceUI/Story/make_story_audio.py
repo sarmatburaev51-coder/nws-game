@@ -248,4 +248,35 @@ fade = np.ones(len(impact))
 fade[-int(0.25 * SR):] = np.linspace(1.0, 0.0, int(0.25 * SR))
 save("SW_StoryStab", impact * fade, peak=0.86)
 
+# --- Waking up: a sharp gasp followed by calming, heavy breathing ----------
+seconds = 5.4
+tt = t_axis(seconds)
+pant = np.zeros(len(tt))
+breaths = [
+    (0.00, 0.48, 1.00, "in"), (0.50, 0.82, 0.95, "out"),
+    (1.36, 0.30, 0.66, "in"), (1.68, 0.58, 0.62, "out"),
+    (2.20, 0.29, 0.52, "in"), (2.52, 0.58, 0.50, "out"),
+    (3.05, 0.28, 0.40, "in"), (3.37, 0.60, 0.38, "out"),
+    (3.96, 0.30, 0.28, "in"), (4.30, 0.72, 0.26, "out"),
+]
+for start, duration, amp, kind in breaths:
+    count = int(duration * SR)
+    u = np.linspace(0.0, 1.0, count)
+    env = np.sin(np.pi * u) ** (1.4 if kind == "in" else 2.0)
+    if kind == "in":
+        air = fft_noise(count, 480.0, 2700.0, slope=-0.25)
+        air = air / max(1e-9, np.std(air)) * (0.8 + 0.3 * u)
+    else:
+        air = fft_noise(count, 260.0, 1700.0, slope=-0.65)
+        air = air / max(1e-9, np.std(air)) * (1.0 - 0.35 * u)
+    begin = int(start * SR)
+    end = min(len(pant), begin + count)
+    pant[begin:end] += air[:end - begin] * env[:end - begin] * amp * 0.22
+# A quiet low body tone under the first gasp.
+first = np.exp(-tt / 0.28) * np.sin(2.0 * np.pi * (72.0 * tt - 18.0 * tt * tt)) * 0.22
+pant += first
+fade = np.ones(len(pant))
+fade[-int(0.6 * SR):] = np.linspace(1.0, 0.0, int(0.6 * SR))
+save("SW_StoryPant", pant * fade, peak=0.55)
+
 print("STORY_AUDIO_DONE", OUT)

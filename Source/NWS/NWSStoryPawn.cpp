@@ -110,6 +110,40 @@ ANWSStoryPawn::ANWSStoryPawn()
 	{
 		FirstPersonKnife->SetStaticMesh(KnifeFinder.Object);
 	}
+
+	// A full Sarmat body is shown only for the mirror captures in the house.
+	static ConstructorHelpers::FObjectFinder<USkeletalMesh> SarmatFinder(
+		TEXT("/Game/NWS/Characters/Sarmat/SK_Sarmat.SK_Sarmat"));
+	if (SarmatFinder.Succeeded())
+	{
+		SarmatMirrorMesh = SarmatFinder.Object;
+	}
+	static ConstructorHelpers::FObjectFinder<UAnimSequence> SarmatIdleFinder(
+		TEXT("/Game/NWS/Characters/Sarmat/AS_Sarmat_Idle.AS_Sarmat_Idle"));
+	if (SarmatIdleFinder.Succeeded())
+	{
+		SarmatIdleAnimation = SarmatIdleFinder.Object;
+	}
+	static ConstructorHelpers::FObjectFinder<UAnimSequence> SarmatWalkFinder(
+		TEXT("/Game/NWS/Characters/Sarmat/AS_Sarmat_Walk.AS_Sarmat_Walk"));
+	if (SarmatWalkFinder.Succeeded())
+	{
+		SarmatWalkAnimation = SarmatWalkFinder.Object;
+	}
+	MirrorBody = CreateDefaultSubobject<USkeletalMeshComponent>(TEXT("StoryMirrorBody"));
+	MirrorBody->SetupAttachment(GetCapsuleComponent());
+	MirrorBody->SetRelativeLocation(FVector(0.f, 0.f, -88.f));
+	MirrorBody->SetRelativeRotation(FRotator(0.f, -90.f, 0.f));
+	MirrorBody->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	MirrorBody->SetCastShadow(false);
+	MirrorBody->SetVisibility(true, false);
+	MirrorBody->SetOwnerNoSee(true);
+	MirrorBody->SetAnimationMode(EAnimationMode::AnimationSingleNode);
+	MirrorBody->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
+	if (SarmatMirrorMesh)
+	{
+		MirrorBody->SetSkeletalMesh(SarmatMirrorMesh);
+	}
 }
 
 void ANWSStoryPawn::SetHoldingKnife(bool bHold)
@@ -157,6 +191,80 @@ void ANWSStoryPawn::TriggerImpactShake()
 	ShakeTimeRemaining = 0.32f;
 }
 
+void ANWSStoryPawn::ConfigureForHouse()
+{
+	bHouseMode = true;
+	BobSpeedDenominator = 270.f;
+	if (UCharacterMovementComponent* Movement = GetCharacterMovement())
+	{
+		Movement->MaxWalkSpeed = 270.f;
+		Movement->MaxAcceleration = 1800.f;
+		Movement->BrakingDecelerationWalking = 1500.f;
+		Movement->GroundFriction = 6.f;
+		Movement->bOrientRotationToMovement = false;
+		Movement->bCanWalkOffLedges = true;
+		Movement->JumpZVelocity = 380.f;
+		Movement->AirControl = 0.25f;
+	}
+	if (MirrorBody)
+	{
+		MirrorBody->SetVisibility(true, false);
+		MirrorBody->SetOwnerNoSee(true);
+		MirrorBody->SetAnimationMode(EAnimationMode::AnimationSingleNode);
+		if (SarmatIdleAnimation)
+		{
+			MirrorBody->PlayAnimation(SarmatIdleAnimation, true);
+		}
+		bMirrorBodyWalking = false;
+	}
+}
+
+void ANWSStoryPawn::SetWakeView(bool bEnable, const FVector& RelativeLoc, const FRotator& RelativeRot)
+{
+	bWakeCameraOverride = bEnable;
+	if (!FirstPersonCamera)
+	{
+		return;
+	}
+	if (bEnable)
+	{
+		WakeRelativeLocation = RelativeLoc;
+		WakeRelativeRotation = RelativeRot;
+		FirstPersonCamera->bUsePawnControlRotation = false;
+		FirstPersonCamera->SetRelativeLocation(WakeRelativeLocation);
+		FirstPersonCamera->SetRelativeRotation(WakeRelativeRotation);
+	}
+	else
+	{
+		FirstPersonCamera->bUsePawnControlRotation = true;
+		FirstPersonCamera->SetRelativeLocation(FVector(0.f, 0.f, 64.f));
+		FirstPersonCamera->SetRelativeRotation(FRotator::ZeroRotator);
+	}
+}
+
+void ANWSStoryPawn::SetMirrorBodyVisible(bool bVisible)
+{
+	if (MirrorBody)
+	{
+		MirrorBody->SetVisibility(bVisible, false);
+	}
+}
+
+void ANWSStoryPawn::SetMirrorBodyWalking(bool bWalking)
+{
+	if (bMirrorBodyWalking == bWalking || !MirrorBody)
+	{
+		return;
+	}
+	bMirrorBodyWalking = bWalking;
+	UAnimSequence* Animation = bWalking ? SarmatWalkAnimation.Get() : SarmatIdleAnimation.Get();
+	if (Animation)
+	{
+		MirrorBody->SetAnimationMode(EAnimationMode::AnimationSingleNode);
+		MirrorBody->PlayAnimation(Animation, true);
+	}
+}
+
 void ANWSStoryPawn::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
@@ -164,12 +272,18 @@ void ANWSStoryPawn::Tick(float DeltaSeconds)
 	{
 		return;
 	}
+	if (bWakeCameraOverride)
+	{
+		FirstPersonCamera->SetRelativeLocation(WakeRelativeLocation);
+		FirstPersonCamera->SetRelativeRotation(WakeRelativeRotation);
+		return;
+	}
 	FVector CameraOffset(0.f, 0.f, 64.f);
 	const float GroundSpeed = GetVelocity().Size2D();
 	if (GroundSpeed > 10.f)
 	{
 		const float Phase = GetWorld() ? GetWorld()->GetTimeSeconds() * 5.2f : 0.f;
-		const float Amount = FMath::Clamp(GroundSpeed / 72.f, 0.f, 1.2f);
+		const float Amount = FMath::Clamp(GroundSpeed / BobSpeedDenominator, 0.f, 1.2f);
 		CameraOffset.Z += FMath::Sin(Phase) * 0.75f * Amount;
 		CameraOffset.Y += FMath::Sin(Phase * 0.5f) * 0.30f * Amount;
 	}

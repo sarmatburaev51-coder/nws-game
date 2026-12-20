@@ -9,12 +9,16 @@
 #include "Components/SkyAtmosphereComponent.h"
 #include "Components/SkyLightComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Components/PointLightComponent.h"
+#include "Components/SceneCaptureComponent2D.h"
 #include "Engine/DirectionalLight.h"
 #include "Engine/Engine.h"
 #include "Engine/ExponentialHeightFog.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/PostProcessVolume.h"
+#include "Engine/PointLight.h"
 #include "Engine/Scene.h"
+#include "Engine/TextureRenderTarget2D.h"
 #include "Engine/SkeletalMesh.h"
 #include "Animation/SkeletalMeshActor.h"
 #include "Engine/SkyLight.h"
@@ -25,6 +29,7 @@
 #include "InputCoreTypes.h"
 #include "Kismet/GameplayStatics.h"
 #include "Materials/MaterialInterface.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "NWS.h"
@@ -35,6 +40,7 @@
 namespace
 {
 	const TCHAR* StoryMapPath = TEXT("/Game/NWS/Maps/L_StoryChapter1");
+	const TCHAR* StoryHouseMapPath = TEXT("/Game/NWS/Maps/L_StoryHouse");
 	const TCHAR* StoryMenuMapPath = TEXT("/Game/NWS/Maps/L_MainMenu");
 	const float StoryStartX = 120.f;
 	const float StoryKnifeX = 420.f;
@@ -45,7 +51,8 @@ namespace
 	const float StoryKillRange = 295.f;
 	const float StoryStabImpactTime = 2.416667f;
 	const float StoryStabFadeStartTime = 3.02f;
-	const float StoryStabEndingTime = 3.50f;
+	const float StoryStabBlackTime = 3.50f;
+	const float StoryHouseLoadTime = 6.50f;
 	const float StoryOpeningFadeSeconds = 3.0f;
 	const float StoryControlDelay = 1.3f;
 	const float MouseSensitivity = 0.085f;
@@ -129,6 +136,8 @@ ANWSStoryPlayerController::ANWSStoryPlayerController()
 	if (KillMusicFinder.Succeeded()) { KillMusicSound = KillMusicFinder.Object; }
 	static ConstructorHelpers::FObjectFinder<USoundBase> StabFinder(TEXT("/Game/NWS/Story/SW_StoryStab.SW_StoryStab"));
 	if (StabFinder.Succeeded()) { StabSound = StabFinder.Object; }
+	static ConstructorHelpers::FObjectFinder<USoundBase> PantFinder(TEXT("/Game/NWS/Story/SW_StoryPant.SW_StoryPant"));
+	if (PantFinder.Succeeded()) { PantSound = PantFinder.Object; }
 }
 
 void ANWSStoryPlayerController::BeginPlay()
@@ -143,6 +152,12 @@ void ANWSStoryPlayerController::BeginPlay()
 	FInputModeGameOnly InputMode;
 	SetInputMode(InputMode);
 	bDevAutoStory = FParse::Param(FCommandLine::Get(), TEXT("NWSDevStoryAuto"));
+	const FString LevelName = UGameplayStatics::GetCurrentLevelName(this, true);
+	if (LevelName == TEXT("L_StoryHouse"))
+	{
+		BeginHouseScene();
+		return;
+	}
 
 	BuildStoryWorld();
 	SpawnStoryPawn();
@@ -170,7 +185,7 @@ void ANWSStoryPlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason
 
 void ANWSStoryPlayerController::StopStoryAudio()
 {
-	for (UAudioComponent* Audio : { WindAudio.Get(), TensionAudio.Get(), KillMusicAudio.Get() })
+	for (UAudioComponent* Audio : { WindAudio.Get(), TensionAudio.Get(), KillMusicAudio.Get(), PantAudio.Get() })
 	{
 		if (Audio)
 		{
@@ -181,6 +196,7 @@ void ANWSStoryPlayerController::StopStoryAudio()
 	WindAudio = nullptr;
 	TensionAudio = nullptr;
 	KillMusicAudio = nullptr;
+	PantAudio = nullptr;
 }
 
 void ANWSStoryPlayerController::BuildStoryWorld()
@@ -371,7 +387,7 @@ void ANWSStoryPlayerController::CreateStoryHud()
 
 void ANWSStoryPlayerController::PickUpKnife()
 {
-	if (bHasKnife || bStabStarted || bEndingShown)
+	if (bHasKnife || bStabStarted || bHouseTransitionRequested)
 	{
 		return;
 	}
@@ -403,7 +419,7 @@ void ANWSStoryPlayerController::PickUpKnife()
 
 void ANWSStoryPlayerController::BeginStab()
 {
-	if (!bHasKnife || bStabStarted || bEndingShown || !StoryPawn)
+	if (!bHasKnife || bStabStarted || bHouseTransitionRequested || !StoryPawn)
 	{
 		return;
 	}
@@ -433,20 +449,18 @@ void ANWSStoryPlayerController::BeginStab()
 	UE_LOG(LogNWS, Log, TEXT("NWS STORY: knife stab started."));
 }
 
-void ANWSStoryPlayerController::BeginEnding()
+void ANWSStoryPlayerController::OpenHouseScene()
 {
-	if (bEndingShown)
+	if (bHouseTransitionRequested)
 	{
 		return;
 	}
-	bEndingShown = true;
-	EndingStartedAt = StoryTime;
+	bHouseTransitionRequested = true;
 	AimTarget = EStoryAimTarget::None;
-	if (KillMusicAudio)
-	{
-		KillMusicAudio->FadeOut(0.65f, 0.f);
-	}
-	UE_LOG(LogNWS, Log, TEXT("NWS STORY: ending card shown."));
+	StopStoryAudio();
+	UE_LOG(LogNWS, Log, TEXT("NWS STORY: blackout complete; opening L_StoryHouse."));
+	UGameplayStatics::OpenLevel(this, FName(TEXT("/Game/NWS/Maps/L_StoryHouse")), true,
+		TEXT("game=/Script/NWS.NWSStoryGameMode"));
 }
 
 void ANWSStoryPlayerController::ReturnToMainMenu()
@@ -462,7 +476,7 @@ void ANWSStoryPlayerController::ReturnToMainMenu()
 
 void ANWSStoryPlayerController::UpdateDevAutoStory(float DeltaSeconds)
 {
-	if (!StoryPawn || !VictimActor || !KnifeActor || bEndingShown)
+	if (!StoryPawn || !VictimActor || !KnifeActor || bHouseTransitionRequested)
 	{
 		return;
 	}
@@ -531,19 +545,11 @@ void ANWSStoryPlayerController::UpdateDevAutoStory(float DeltaSeconds)
 void ANWSStoryPlayerController::UpdateHudSnapshot()
 {
 	FStoryHudSnapshot Next;
-	Next.FadeAlpha = bEndingShown ? 1.f : (1.f - StorySmooth(0.f, StoryOpeningFadeSeconds, StoryTime));
-	if (bStabStarted && !bEndingShown)
+	Next.FadeAlpha = 1.f - StorySmooth(0.f, StoryOpeningFadeSeconds, StoryTime);
+	if (bStabStarted)
 	{
 		Next.FadeAlpha = FMath::Max(Next.FadeAlpha,
-			FMath::Clamp((StabElapsed - StoryStabFadeStartTime) / (StoryStabEndingTime - StoryStabFadeStartTime), 0.f, 1.f));
-	}
-	if (bEndingShown)
-	{
-		Next.bEnding = true;
-		Next.EndingAlpha = FMath::Clamp((StoryTime - EndingStartedAt) / 0.9f, 0.f, 1.f);
-		HudSnapshot = Next;
-		AimTarget = EStoryAimTarget::None;
-		return;
+			FMath::Clamp((StabElapsed - StoryStabFadeStartTime) / (StoryStabBlackTime - StoryStabFadeStartTime), 0.f, 1.f));
 	}
 
 	Next.CrosshairAlpha = bStabStarted ? 0.f : StorySmooth(1.3f, 2.1f, StoryTime);
@@ -673,21 +679,20 @@ void ANWSStoryPlayerController::UpdateHudSnapshot()
 void ANWSStoryPlayerController::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+	if (bHouseMode)
+	{
+		TickHouse(DeltaSeconds);
+		return;
+	}
 	if (bReturningToMenu || !StoryPawn || !StoryHudWidget.IsValid())
 	{
 		return;
 	}
 	StoryTime += DeltaSeconds;
 
-	if (bEndingShown)
+	if (bHouseTransitionRequested)
 	{
-		UpdateHudSnapshot();
 		StoryHudWidget->Invalidate(EInvalidateWidgetReason::Paint);
-		if (!bDevAutoStory && (WasInputKeyJustPressed(EKeys::Escape) || WasInputKeyJustPressed(EKeys::Enter)
-			|| WasInputKeyJustPressed(EKeys::SpaceBar)))
-		{
-			ReturnToMainMenu();
-		}
 		return;
 	}
 
@@ -750,13 +755,14 @@ void ANWSStoryPlayerController::Tick(float DeltaSeconds)
 		}
 	}
 
-	if (bStabStarted && !bEndingShown)
+	if (bStabStarted && !bHouseTransitionRequested)
 	{
 		StabElapsed += DeltaSeconds;
 		UpdateHudSnapshot();
-		if (StabElapsed >= StoryStabEndingTime)
+		if (StabElapsed >= StoryHouseLoadTime)
 		{
-			BeginEnding();
+			OpenHouseScene();
+			return;
 		}
 	}
 	StoryHudWidget->Invalidate(EInvalidateWidgetReason::Paint);

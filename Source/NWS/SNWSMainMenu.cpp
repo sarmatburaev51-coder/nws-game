@@ -409,7 +409,7 @@ void SNWSMainMenu::Construct(const FArguments& InArgs)
 			[
 				SNew(STextBlock)
 				.Text(FText::FromString(
-					TEXT("\u0412\u0415\u0420\u0421\u0418\u042F 5.7 ALPHA")))
+					TEXT("\u0412\u0415\u0420\u0421\u0418\u042F 5.8 ALPHA")))
 				.Font(MenuFont("Bold", 15.f, 180))
 				.ColorAndOpacity(FSlateColor(MenuAccentBright))
 			]

@@ -10,6 +10,9 @@ class UAudioComponent;
 class USoundBase;
 class AStaticMeshActor;
 class ASkeletalMeshActor;
+class ASceneCapture2D;
+class UTextureRenderTarget2D;
+class UMaterialInstanceDynamic;
 
 /** Per-frame state consumed by the code-painted story HUD. */
 struct FStoryHudSnapshot
@@ -22,6 +25,10 @@ struct FStoryHudSnapshot
 	bool bKillButton = false;
 	bool bEnding = false;
 	float EndingAlpha = 0.f;
+	bool bHouseMode = false;
+	bool bCarryingItem = false;
+	bool bChargingThrow = false;
+	float ThrowCharge = 0.f;
 };
 
 /**
@@ -48,11 +55,22 @@ private:
 	void CreateStoryHud();
 	void PickUpKnife();
 	void BeginStab();
-	void BeginEnding();
+	void OpenHouseScene();
 	void ReturnToMainMenu();
 	void StopStoryAudio();
 	void UpdateHudSnapshot();
 	void UpdateDevAutoStory(float DeltaSeconds);
+	void BeginHouseScene();
+	void BuildHouseWorld();
+	void SpawnHousePawn();
+	void TickHouse(float DeltaSeconds);
+	void UpdateHouseHudSnapshot();
+	void PickUpHouseObject(AActor* Actor);
+	void ThrowHeldHouseObject();
+	void SetupHouseMirrors();
+	void UpdateHouseMirrors();
+	void UpdateHouseWakeCamera(float Time);
+	void UpdateDevHouseTour(float DeltaSeconds);
 
 	UPROPERTY()
 	TObjectPtr<ANWSStoryPawn> StoryPawn;
@@ -84,6 +102,30 @@ private:
 	UPROPERTY()
 	TObjectPtr<UAudioComponent> KillMusicAudio;
 
+	UPROPERTY()
+	TObjectPtr<USoundBase> PantSound;
+
+	UPROPERTY()
+	TObjectPtr<UAudioComponent> PantAudio;
+
+	UPROPERTY()
+	TArray<TObjectPtr<AActor>> HousePickables;
+
+	UPROPERTY()
+	TObjectPtr<AActor> HeldHouseObject;
+
+	UPROPERTY()
+	TArray<TObjectPtr<ASceneCapture2D>> MirrorCaptureActors;
+
+	UPROPERTY()
+	TArray<TObjectPtr<AStaticMeshActor>> MirrorPlanes;
+
+	UPROPERTY()
+	TArray<TObjectPtr<UTextureRenderTarget2D>> MirrorTargets;
+
+	UPROPERTY()
+	TArray<TObjectPtr<UMaterialInstanceDynamic>> MirrorMaterials;
+
 	TSharedPtr<SNWSStoryHud> StoryHudWidget;
 	FStoryHudSnapshot HudSnapshot;
 
@@ -97,13 +139,30 @@ private:
 
 	float StoryTime = 0.f;
 	float StabElapsed = 0.f;
-	float EndingStartedAt = 0.f;
 	float DevAutoWait = 0.f;
 	bool bHasKnife = false;
 	bool bStabStarted = false;
 	bool bImpactTriggered = false;
-	bool bEndingShown = false;
+	bool bHouseTransitionRequested = false;
 	bool bReturningToMenu = false;
 	bool bDevAutoStory = false;
 	bool bDevVictimPromptLogged = false;
+
+	// House / waking scene state.
+	bool bHouseMode = false;
+	bool bHouseWakeFinished = false;
+	bool bHousePantStarted = false;
+	bool bHouseChargingThrow = false;
+	bool bDevAutoHouse = false;
+	bool bDevHouseStartedWalk = false;
+	int32 AimedHouseIndex = INDEX_NONE;
+	int32 DevHouseStop = 0;
+	float HouseTime = 0.f;
+	float HouseThrowCharge = 0.f;
+	float DevHouseWait = 0.f;
+	float DevHouseStopTime = 0.f;
+	float HouseLogAccum = 0.f;
+	TArray<FVector> MirrorCenters;
+	TArray<FVector> MirrorNormals;
+	bool bDevHouseTour = false;
 };

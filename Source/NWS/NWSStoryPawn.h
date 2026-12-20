@@ -28,6 +28,10 @@ public:
 	void SetHoldingKnife(bool bHold);
 	void PlayKnifeStab();
 	void TriggerImpactShake();
+	void ConfigureForHouse();
+	void SetWakeView(bool bEnable, const FVector& RelativeLoc, const FRotator& RelativeRot);
+	void SetMirrorBodyVisible(bool bVisible);
+	void SetMirrorBodyWalking(bool bWalking);
 
 private:
 	UPROPERTY(VisibleAnywhere, Category = "NWS|Story")
@@ -48,5 +52,23 @@ private:
 	UPROPERTY()
 	TObjectPtr<UAnimSequence> StoryArmStabAnimation;
 
+	UPROPERTY(VisibleAnywhere, Category = "NWS|Story")
+	TObjectPtr<USkeletalMeshComponent> MirrorBody;
+
+	UPROPERTY()
+	TObjectPtr<USkeletalMesh> SarmatMirrorMesh;
+
+	UPROPERTY()
+	TObjectPtr<UAnimSequence> SarmatIdleAnimation;
+
+	UPROPERTY()
+	TObjectPtr<UAnimSequence> SarmatWalkAnimation;
+
 	float ShakeTimeRemaining = 0.f;
+	bool bHouseMode = false;
+	bool bWakeCameraOverride = false;
+	bool bMirrorBodyWalking = false;
+	float BobSpeedDenominator = 72.f;
+	FVector WakeRelativeLocation = FVector::ZeroVector;
+	FRotator WakeRelativeRotation = FRotator::ZeroRotator;
 };

@@ -1,6 +1,6 @@
 {
   "product": "NWS — Night with Sarmat",
-  "version": "5.7.0-alpha",
+  "version": "5.8.0-alpha",
   "channel": "alpha",
   "gameRoot": "NWS.uproject",
   "launcher": "NWSLauncher 1.2.0"

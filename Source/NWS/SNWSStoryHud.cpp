@@ -100,7 +100,7 @@ int32 SNWSStoryHud::OnPaint(
 			RectGeo(EndX - static_cast<float>(EndSize.X) * 0.5f, EndY - static_cast<float>(EndSize.Y) * 0.5f,
 				static_cast<float>(EndSize.X) + 16.f, static_cast<float>(EndSize.Y) + 12.f),
 			EndLine, EndFont, ESlateDrawEffect::None, FLinearColor(0.94f, 0.94f, 0.92f, Alpha));
-		DrawCenteredText(LayerId + 1, TEXT("ГЛАВА I  /  ПЕРВЫЙ СОН"), HudFont("Bold", 11.5f, 190),
+		DrawCenteredText(LayerId + 1, TEXT("ГЛАВА I  /  ЭТИ СНЫ"), HudFont("Bold", 11.5f, 190),
 			static_cast<float>(Size.X) * 0.5f, static_cast<float>(Size.Y) * 0.47f - 68.f,
 			FLinearColor(0.58f, 0.07f, 0.06f, Alpha * 0.9f));
 		Fill(LayerId + 1, static_cast<float>(Size.X) * 0.5f - 42.f, static_cast<float>(Size.Y) * 0.47f + 48.f,
@@ -121,15 +121,39 @@ int32 SNWSStoryHud::OnPaint(
 	// Very quiet chapter / control captions, leaving the scene uncluttered.
 	if (CrossAlpha > 0.01f)
 	{
-		FSlateDrawElement::MakeText(OutDrawElements, LayerId + 1,
-			RectGeo(52.f, 34.f, 500.f, 26.f), TEXT("ГЛАВА I  /  ПЕРВЫЙ СОН"),
-			HudFont("Bold", 11.f, 180), ESlateDrawEffect::None,
-			FLinearColor(0.035f, 0.04f, 0.055f, 0.74f * CrossAlpha));
-		FSlateDrawElement::MakeText(OutDrawElements, LayerId + 1,
-			RectGeo(52.f, static_cast<float>(Size.Y) - 56.f, static_cast<float>(Size.X) - 104.f, 26.f),
-			TEXT("WASD — идти     МЫШЬ — смотреть     F — взаимодействовать"),
-			HudFont("Regular", 11.f, 85), ESlateDrawEffect::None,
-			FLinearColor(0.035f, 0.04f, 0.055f, 0.60f * CrossAlpha));
+		const FString ControlsText = Snapshot.bHouseMode
+			? FString(TEXT("WASD — идти     SHIFT — бежать     ПРОБЕЛ — прыжок     F — поднять     ПКМ — зажать и отпустить (бросок)"))
+			: FString(TEXT("WASD — идти     МЫШЬ — смотреть     F — взаимодействовать"));
+		const FSlateFontInfo TitleFont = HudFont("Bold", 11.f, 180);
+		const FSlateFontInfo ControlFont = HudFont("Regular", 11.f, 85);
+		const FString TitleText(TEXT("ГЛАВА I  /  ЭТИ СНЫ"));
+		const float ControlsY = static_cast<float>(Size.Y) - 56.f;
+		const float ControlsW = static_cast<float>(Size.X) - 104.f;
+		if (Snapshot.bHouseMode)
+		{
+			// The house moves from bright walls to dark rooms, so use white lettering with a shadow.
+			FSlateDrawElement::MakeText(OutDrawElements, LayerId + 1,
+				RectGeo(53.4f, 35.4f, 500.f, 26.f), TitleText, TitleFont, ESlateDrawEffect::None,
+				FLinearColor(0.f, 0.f, 0.f, 0.62f * CrossAlpha));
+			FSlateDrawElement::MakeText(OutDrawElements, LayerId + 2,
+				RectGeo(52.f, 34.f, 500.f, 26.f), TitleText, TitleFont, ESlateDrawEffect::None,
+				FLinearColor(0.97f, 0.97f, 0.93f, 0.92f * CrossAlpha));
+			FSlateDrawElement::MakeText(OutDrawElements, LayerId + 1,
+				RectGeo(53.4f, ControlsY + 1.4f, ControlsW, 26.f), ControlsText, ControlFont, ESlateDrawEffect::None,
+				FLinearColor(0.f, 0.f, 0.f, 0.65f * CrossAlpha));
+			FSlateDrawElement::MakeText(OutDrawElements, LayerId + 2,
+				RectGeo(52.f, ControlsY, ControlsW, 26.f), ControlsText, ControlFont, ESlateDrawEffect::None,
+				FLinearColor(0.96f, 0.96f, 0.92f, 0.90f * CrossAlpha));
+		}
+		else
+		{
+			FSlateDrawElement::MakeText(OutDrawElements, LayerId + 1,
+				RectGeo(52.f, 34.f, 500.f, 26.f), TitleText, TitleFont, ESlateDrawEffect::None,
+				FLinearColor(0.035f, 0.04f, 0.055f, 0.74f * CrossAlpha));
+			FSlateDrawElement::MakeText(OutDrawElements, LayerId + 1,
+				RectGeo(52.f, ControlsY, ControlsW, 26.f), ControlsText, ControlFont, ESlateDrawEffect::None,
+				FLinearColor(0.035f, 0.04f, 0.055f, 0.60f * CrossAlpha));
+		}
 	}
 
 	// Thin white contour around the interactable object and the F keycap on it.
@@ -186,6 +210,23 @@ int32 SNWSStoryHud::OnPaint(
 	{
 		Fill(LayerId + 5, CenterX - 4.0f, CenterY - 4.0f, 8.0f, 8.0f, FLinearColor(0.f, 0.f, 0.f, 0.42f * CrossAlpha));
 		Fill(LayerId + 6, CenterX - 2.2f, CenterY - 2.2f, 4.4f, 4.4f, FLinearColor(1.f, 1.f, 1.f, 0.82f * CrossAlpha));
+	}
+
+	// Player charges a throw by holding RMB, then releases it.
+	if (Snapshot.bHouseMode && Snapshot.bCarryingItem && Snapshot.bChargingThrow && CrossAlpha > 0.01f)
+	{
+		const float BarW = 220.f;
+		const float BarH = 8.f;
+		const float BarX = CenterX - BarW * 0.5f;
+		const float BarY = static_cast<float>(Size.Y) - 96.f;
+		Fill(LayerId + 7, BarX - 2.f, BarY - 2.f, BarW + 4.f, BarH + 4.f,
+			FLinearColor(0.f, 0.f, 0.f, 0.58f));
+		StrokeRect(LayerId + 8, BarX - 2.f, BarY - 2.f, BarW + 4.f, BarH + 4.f,
+			FLinearColor(1.f, 1.f, 1.f, 0.82f), 1.1f);
+		const float FillW = BarW * FMath::Clamp(Snapshot.ThrowCharge, 0.f, 1.f);
+		Fill(LayerId + 9, BarX, BarY, FillW, BarH, FLinearColor(0.93f, 0.93f, 0.88f, 0.95f));
+		DrawCenteredText(LayerId + 9, TEXT("БРОСОК"), HudFont("Bold", 11.f, 170),
+			CenterX, BarY - 19.f, FLinearColor(0.96f, 0.96f, 0.92f, 0.92f));
 	}
 
 	// Opening fade from black and the knife-impact fade to black.

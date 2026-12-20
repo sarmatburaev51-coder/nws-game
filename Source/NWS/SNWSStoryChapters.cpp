@@ -163,7 +163,7 @@ void SNWSStoryChapters::Construct(const FArguments& InArgs)
 						+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Center)
 						[
 							SNew(STextBlock)
-							.Text(FText::FromString(TEXT("ПЕРВЫЙ СОН")))
+							.Text(FText::FromString(TEXT("ЭТИ СНЫ")))
 							.Font(StoryFont("Bold", 21.f, 35))
 							.ColorAndOpacity(FSlateColor(StoryPaper))
 						]
