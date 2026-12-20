@@ -1370,6 +1370,7 @@ void ANWSStoryPlayerController::BeginHouseScene()
 	bHouseWakeFinished = false;
 	bHousePantStarted = false;
 	bHouseVoiceStarted = false;
+	bHouseThemeStarted = false;
 	bHouseChargingThrow = false;
 	HouseThrowCharge = 0.f;
 	AimedHouseIndex = INDEX_NONE;
@@ -1791,6 +1792,19 @@ void ANWSStoryPlayerController::TickHouse(float DeltaSeconds)
 			{
 				Movement->SetMovementMode(MOVE_Walking);
 				Movement->MaxWalkSpeed = HouseWalkSpeed;
+			}
+			if (!bHouseThemeStarted)
+			{
+				bHouseThemeStarted = true;
+				if (HouseThemeSound)
+				{
+					HouseThemeAudio = UGameplayStatics::SpawnSound2D(this, HouseThemeSound, 0.0001f, 1.f, 0.f, nullptr, false, false);
+					if (HouseThemeAudio)
+					{
+						HouseThemeAudio->FadeIn(2.0f, 0.56f);
+					}
+					UE_LOG(LogNWS, Log, TEXT("NWS STORY: house exploration theme started (Слишком тихо, 2:00 loop)."));
+				}
 			}
 			UE_LOG(LogNWS, Log, TEXT("NWS STORY: wake sequence finished; house controls enabled."));
 		}

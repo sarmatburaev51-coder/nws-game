@@ -1,5 +1,6 @@
 #include "NWSStoryPlayerController.h"
 
+#include "Components/AudioComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
@@ -96,6 +97,10 @@ void ANWSStoryPlayerController::OpenStoryPause()
 	SetInputMode(Mode);
 	FSlateApplication::Get().SetKeyboardFocus(Menu, EFocusCause::SetDirectly);
 	UGameplayStatics::SetGamePaused(this, true);
+	if (HouseThemeAudio)
+	{
+		HouseThemeAudio->SetPaused(true);
+	}
 	UE_LOG(LogNWS, Log, TEXT("NWS STORY: pause menu opened."));
 }
 
@@ -118,6 +123,10 @@ void ANWSStoryPlayerController::CloseStoryPause()
 		FSlateApplication::Get().SetAllUserFocusToGameViewport();
 	}
 	UGameplayStatics::SetGamePaused(this, false);
+	if (HouseThemeAudio)
+	{
+		HouseThemeAudio->SetPaused(false);
+	}
 	UE_LOG(LogNWS, Log, TEXT("NWS STORY: pause menu closed."));
 }
 

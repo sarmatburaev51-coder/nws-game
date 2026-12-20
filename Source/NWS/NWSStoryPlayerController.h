@@ -124,6 +124,12 @@ private:
 	TObjectPtr<UAudioComponent> VoiceAudio;
 
 	UPROPERTY()
+	TObjectPtr<USoundBase> HouseThemeSound;
+
+	UPROPERTY()
+	TObjectPtr<UAudioComponent> HouseThemeAudio;
+
+	UPROPERTY()
 	TArray<TObjectPtr<AActor>> HousePickables;
 
 	UPROPERTY()
@@ -172,6 +178,7 @@ private:
 	bool bDevAutoHouse = false;
 	bool bDevHouseStartedWalk = false;
 	bool bHouseVoiceStarted = false;
+	bool bHouseThemeStarted = false;
 	int32 AimedHouseIndex = INDEX_NONE;
 	int32 DevHouseStop = 0;
 	float HouseTime = 0.f;

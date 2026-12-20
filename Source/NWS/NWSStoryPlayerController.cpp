@@ -144,6 +144,8 @@ ANWSStoryPlayerController::ANWSStoryPlayerController()
 	if (PantFinder.Succeeded()) { PantSound = PantFinder.Object; }
 	static ConstructorHelpers::FObjectFinder<USoundBase> VoiceFinder(TEXT("/Game/NWS/Story/SW_StoryVoiceWake.SW_StoryVoiceWake"));
 	if (VoiceFinder.Succeeded()) { VoiceSound = VoiceFinder.Object; }
+	static ConstructorHelpers::FObjectFinder<USoundBase> HouseThemeFinder(TEXT("/Game/NWS/Story/SW_StoryHouseTheme.SW_StoryHouseTheme"));
+	if (HouseThemeFinder.Succeeded()) { HouseThemeSound = HouseThemeFinder.Object; }
 }
 
 void ANWSStoryPlayerController::BeginPlay()
@@ -203,7 +205,7 @@ void ANWSStoryPlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason
 
 void ANWSStoryPlayerController::StopStoryAudio()
 {
-	for (UAudioComponent* Audio : { WindAudio.Get(), TensionAudio.Get(), KillMusicAudio.Get(), PantAudio.Get(), VoiceAudio.Get() })
+	for (UAudioComponent* Audio : { WindAudio.Get(), TensionAudio.Get(), KillMusicAudio.Get(), PantAudio.Get(), VoiceAudio.Get(), HouseThemeAudio.Get() })
 	{
 		if (Audio)
 		{
@@ -216,6 +218,7 @@ void ANWSStoryPlayerController::StopStoryAudio()
 	KillMusicAudio = nullptr;
 	PantAudio = nullptr;
 	VoiceAudio = nullptr;
+	HouseThemeAudio = nullptr;
 }
 
 void ANWSStoryPlayerController::BuildStoryWorld()
