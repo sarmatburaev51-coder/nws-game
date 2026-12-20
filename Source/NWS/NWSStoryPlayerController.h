@@ -153,8 +153,9 @@ private:
 	void UpdateForestHudSnapshot();
 	void LogForestDevState(float DeltaSeconds);
 	void UpdateForestStreaming(bool bForce = false);
-	void RegenerateForestBehind();
+	void RegenerateForestBehind(bool bFromTurn = true);
 	void RebuildForestInstances();
+	void HideForestSchool();
 	void TriggerForestFinale();
 	void FinishForestFinale();
 	FVector ChooseForestRevealPoint() const;
@@ -256,16 +257,7 @@ private:
 	TObjectPtr<UInstancedStaticMeshComponent> ForestTrunks;
 
 	UPROPERTY()
-	TObjectPtr<UInstancedStaticMeshComponent> ForestBirchTrunks;
-
-	UPROPERTY()
-	TObjectPtr<UInstancedStaticMeshComponent> ForestPineDark;
-
-	UPROPERTY()
-	TObjectPtr<UInstancedStaticMeshComponent> ForestPineLight;
-
-	UPROPERTY()
-	TObjectPtr<UInstancedStaticMeshComponent> ForestShrubs;
+	TObjectPtr<UInstancedStaticMeshComponent> ForestTrees;
 
 	UPROPERTY()
 	TObjectPtr<UInstancedStaticMeshComponent> ForestRocks;
@@ -275,6 +267,9 @@ private:
 
 	UPROPERTY()
 	TArray<TObjectPtr<UTexture2D>> ForestStaticTextures;
+
+	UPROPERTY()
+	TArray<TObjectPtr<AStaticMeshActor>> ForestSchoolActors;
 
 	UPROPERTY()
 	TArray<TObjectPtr<AActor>> HousePickables;
@@ -405,12 +400,15 @@ private:
 	float HouseCutsceneSkipHold = 0.f;
 	int32 HouseCutsceneLoggedShot = -1;
 	bool bDevHouseOutro = false;
+	bool bHouseCheatAllDone = false;
 
 	// School forest / finale state.
 	bool bForestMode = false;
 	bool bForestEndingShown = false;
 	bool bForestFinaleActive = false;
 	bool bForestDeep = false;
+	bool bForestSchoolGone = false;
+	bool bForestHasLeftGates = false;
 	float ForestTime = 0.f;
 	float ForestEndingStartedAt = 0.f;
 	float ForestTimeScale = 1.f;
@@ -423,9 +421,12 @@ private:
 	float ForestStreamTimer = 0.f;
 	float ForestLogAccum = 0.f;
 	float ForestWarmupTimer = 0.f;
+	float ForestWalkRegenTimer = 0.f;
 	int32 ForestCellX = 1000000;
 	int32 ForestCellY = 1000000;
 	bool bDevForestAuto = false;
 	TMap<FIntPoint, int32> ForestCellEpochs;
 	TSet<FIntPoint> ForestActiveCells;
+	FString HouseCheatBuffer;
+	FString ForestCheatBuffer;
 };

@@ -1556,6 +1556,8 @@ void ANWSStoryPlayerController::BeginHouseScene()
 	HouseCutsceneElapsed = 0.f;
 	HouseCutsceneSkipHold = 0.f;
 	HouseCutsceneLoggedShot = -1;
+	bHouseCheatAllDone = false;
+	HouseCheatBuffer.Reset();
 	bShowMouseCursor = false;
 	FInputModeGameOnly InputMode;
 	SetInputMode(InputMode);
@@ -1810,7 +1812,7 @@ void ANWSStoryPlayerController::UpdateHouseHudSnapshot()
 		Next.ObjectiveItems.Add(FString(TEXT("собрать портфель")));
 		Next.ObjectiveItems.Add(FString(TEXT("поесть")));
 		Next.ObjectiveItems.Add(FString(TEXT("выйти на улицу")));
-		Next.ObjectiveCurrent = QuestStage;
+		Next.ObjectiveCurrent = bHouseCheatAllDone ? 3 : QuestStage;
 		if (QuestStage == 0)
 		{
 			if (HeldQuestItem == EHouseQuestItem::Algebra || HeldQuestItem == EHouseQuestItem::Literature
@@ -1848,7 +1850,9 @@ void ANWSStoryPlayerController::UpdateHouseHudSnapshot()
 		}
 		else if (QuestStage == 2)
 		{
-			Next.ObjectiveDetail = bFrontDoorOpen
+			Next.ObjectiveDetail = bHouseCheatAllDone
+				? FString(TEXT("Все задания выполнены. Выход открыт."))
+				: bFrontDoorOpen
 				? FString(TEXT("Выйди из дома"))
 				: FString(TEXT("Открой входную дверь и выйди из дома"));
 		}
@@ -2574,7 +2578,7 @@ void ANWSStoryPlayerController::StartHouseEnding()
 			Movement->StopMovementImmediately();
 		}
 	}
-	UE_LOG(LogNWS, Log, TEXT("NWS STORY: house ending card shown (на этом пока всё)."));
+	UE_LOG(LogNWS, Log, TEXT("NWS STORY: house ending card shown (КОНЕЦ ПЕРВОЙ ГЛАВЫ...)."));
 }
 
 void ANWSStoryPlayerController::LogHouseDevState(float DeltaSeconds)
@@ -2671,6 +2675,52 @@ void ANWSStoryPlayerController::TickHouse(float DeltaSeconds)
 		UpdateHouseHudSnapshot();
 		StoryHudWidget->Invalidate(EInvalidateWidgetReason::Paint);
 		return;
+	}
+
+	// Developer cheat: typing 123123 while exploring the house completes every task.
+	// All objects are put away, the sandwich is considered eaten, the bag is packed,
+	// and the front door unlocks and starts swinging open. Sarmat still has to step out.
+	if (!bKnifeVisionActive)
+	{
+		bool bCheatDigit = false;
+		if (WasInputKeyJustPressed(EKeys::One) || WasInputKeyJustPressed(EKeys::NumPadOne)) { HouseCheatBuffer.AppendChar(TEXT('1')); bCheatDigit = true; }
+		if (WasInputKeyJustPressed(EKeys::Two) || WasInputKeyJustPressed(EKeys::NumPadTwo)) { HouseCheatBuffer.AppendChar(TEXT('2')); bCheatDigit = true; }
+		if (WasInputKeyJustPressed(EKeys::Three) || WasInputKeyJustPressed(EKeys::NumPadThree)) { HouseCheatBuffer.AppendChar(TEXT('3')); bCheatDigit = true; }
+		if (bCheatDigit)
+		{
+			if (HouseCheatBuffer.Len() > 12) { HouseCheatBuffer.RightChopInline(HouseCheatBuffer.Len() - 12); }
+			if (HouseCheatBuffer.EndsWith(TEXT("123123")))
+			{
+				HouseCheatBuffer.Reset();
+				bHouseCheatAllDone = true;
+				HeldHouseObject = nullptr;
+				HeldQuestItem = EHouseQuestItem::None;
+				bHouseChargingThrow = false;
+				HouseThrowCharge = 0.f;
+				AimedHouseIndex = INDEX_NONE;
+				AimedHouseInteract = EHouseInteractKind::None;
+				SandwichCraftProgress = 0.f;
+				// Put every textbook and breakfast item away, exactly as if it had been used.
+				for (AActor* Book : TextbookActors) { if (Book) { Book->SetActorHiddenInGame(true); } }
+				for (AActor* Pickable : HousePickables) { if (Pickable) { Pickable->SetActorHiddenInGame(true); } }
+				for (AActor* Used : { static_cast<AActor*>(BoardActor.Get()), static_cast<AActor*>(QuestKnifeActor.Get()),
+					static_cast<AActor*>(BreadActor.Get()), static_cast<AActor*>(ButterActor.Get()), static_cast<AActor*>(SandwichActor.Get()) })
+				{
+					if (Used) { Used->SetActorHiddenInGame(true); }
+				}
+				bBook1Placed = bBook2Placed = bBook3Placed = true;
+				bBoardPlaced = bKnifePlaced = bBreadPlaced = bButterPlaced = true;
+				bSandwichMade = true;
+				bSandwichEaten = true;
+				bKnifeVisionSeen = true;
+				KnifeVisionEndTime = -1.f;
+				HouseVisionDarkness = 0.f;
+				bFridgeOpen = false;
+				QuestStage = 2;
+				OpenHouseFrontDoor();
+				UE_LOG(LogNWS, Log, TEXT("NWS CHEAT: house code '123123' accepted — backpack packed, breakfast eaten, all objectives completed, front door opening."));
+			}
+		}
 	}
 	if (KnifeVisionEndTime >= 0.f)
 	{

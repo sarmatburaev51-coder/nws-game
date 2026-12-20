@@ -1,0 +1,24 @@
+Fab asset used in the forest chapter of NWS — Night with Sarmat
+================================================================
+
+Title:       Mobile Trees Model
+Creator:     Tree Master
+Source:      https://www.fab.com/listings/87f57389-c909-415d-8533-863c221a1530
+License:     CC-BY (as shown on the Fab listing)
+Downloaded:  2026-12-20 (free listing, FBX source archive mobile_trees_model.zip)
+Archive SHA-256: 45F7B6442C81A6675B3196C57C92D0901F908242CFB997557C0BAF9DF4E46E64
+
+Original files kept unmodified under MobileTreesModel/:
+  Model/SM_Mobile_Trees.fbx
+  Textures/T_Mobile_Trees_Leaf.TGA
+  Textures/T_Mobile_Trees_Trunk.TGA
+  Textures/T_Mobile_Trees_Trunk_normal.TGA
+  Mobile Tree Packs.pdf
+
+Changes made for NWS:
+  - The FBX is imported into Unreal Engine as the static mesh SM_FabMobileTree.
+  - Its two material slots use project-authored materials built from the supplied
+    Leaf and Trunk textures (masked two-sided foliage; trunk colour + normal map).
+  - Instances are placed procedurally in the forest with varied scale and yaw.
+
+This attribution is also included in the NWS release notes.

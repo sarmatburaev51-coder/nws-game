@@ -39,11 +39,16 @@ namespace
 	const float ForestRunSpeed = 520.f;
 	const float ForestMouseSens = 0.24f;
 	const float ForestRevealRampSeconds = 5.f;
-	const float ForestOpeningBoundaryX = -110.f;
+	// Keep the view through the open gate clear for the first few metres; the real forest wall
+	// of the Fab trees then starts just ahead of Sarmat.
+	const float ForestOpeningBoundaryX = 30.f;
 	const float ForestDeepX = 1100.f;
-	const FVector ForestStartLocation(-380.f, 0.f, 92.f);
+	const FVector ForestStartLocation(-540.f, 0.f, 92.f);
 	const float ForestGateX = -420.f;
+	const float ForestLeaveGatesX = ForestGateX + 45.f; // just outside the open gate leaves
 	const float ForestSchoolFrontX = -1850.f;
+	// Native imported bounds of the Fab Mobile Trees Model: 24.196 m tall, crown 18.3 m wide, pivot on the ground.
+	const float FabTreeNativeHeight = 2419.64f;
 
 	struct FForestKit
 	{
@@ -52,6 +57,7 @@ namespace
 		UStaticMesh* Cylinder = nullptr;
 		UStaticMesh* Sphere = nullptr;
 		UStaticMesh* Cone = nullptr;
+		TArray<TObjectPtr<AStaticMeshActor>>* Collector = nullptr;
 
 		AStaticMeshActor* Make(UStaticMesh* Mesh, UMaterialInterface* Mat, const FVector& Center,
 			const FVector& Scale, const FRotator& Rot, bool bCollide, bool bShadow)
@@ -77,6 +83,7 @@ namespace
 				C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 			}
 			A->SetActorScale3D(Scale);
+			if (Collector) { Collector->Add(A); }
 			return A;
 		}
 
@@ -110,11 +117,8 @@ namespace
 
 	struct FForestBatch
 	{
-		TArray<FTransform> Trunks;
-		TArray<FTransform> BirchTrunks;
-		TArray<FTransform> DarkNeedles;
-		TArray<FTransform> LightNeedles;
-		TArray<FTransform> Shrubs;
+		TArray<FTransform> Trees;       // the actual Fab Mobile Trees Model instances
+		TArray<FTransform> Trunks;      // invisible narrow collision proxies at the same feet
 		TArray<FTransform> Rocks;
 		TArray<FTransform> GroundPatches;
 	};
@@ -148,8 +152,9 @@ namespace
 			(static_cast<float>(Cell.Y) + 0.5f) * ForestCellSize);
 	}
 
-	bool IsForestProtected(float X, float Y, bool bDeep)
+	bool IsForestProtected(float X, float Y, bool bDeep, bool bSchoolGone)
 	{
+		if (bSchoolGone) { return false; }
 		// The school itself and its front steps stay in place: the forest never swallows the building.
 		if (X > -2900.f && X < -1620.f && FMath::Abs(Y) < 900.f) { return true; }
 		// Until Sarmat is well inside the wood the yard, gates and fence remain clear.
@@ -166,8 +171,12 @@ namespace
 		return FVector2D::Distance(P, A + AB * T);
 	}
 
-	/** Deterministic forest for one 18 m cell. A new turn bumps the epoch and the wood rearranges. */
-	void AppendForestCell(const FIntPoint& Cell, int32 Epoch, bool bDeep, FForestBatch& Batch)
+	/**
+	 * Deterministic forest for one 18 m cell. The visible trees are instances of the
+	 * imported Fab "Mobile Trees Model"; hidden thin cylinders at their feet serve as
+	 * cheap trunk collision (the huge leafy canopy must never block the player).
+	 */
+	void AppendForestCell(const FIntPoint& Cell, int32 Epoch, bool bDeep, bool bSchoolGone, FForestBatch& Batch)
 	{
 		uint32 H = 2166136261u;
 		H = ForestHash32(H, static_cast<uint32>(Cell.X) * 2654435761u);
@@ -177,84 +186,41 @@ namespace
 		const FVector2D Center = ForestCellCenter(Cell);
 		const float Half = ForestCellSize * 0.5f;
 
-		const int32 TreeTarget = 10 + (Rng.RandRange(0, 3));
+		// Big canopy trees from the Fab Mobile Trees Model.
+		const int32 TreeTarget = 6 + Rng.RandRange(0, 2);
 		for (int32 i = 0; i < TreeTarget; ++i)
 		{
-			const float X = Center.X + Rng.FRandRange(-Half + 95.f, Half - 95.f);
-			const float Y = Center.Y + Rng.FRandRange(-Half + 95.f, Half - 95.f);
-			const float Pick = Rng.FRand();
-			const float TrunkH = Rng.FRandRange(0.f, 1.f);
-			const float TrunkRadRoll = Rng.FRand();
-			const float CrownRoll = Rng.FRandRange(0.f, 1.f);
-			const float LightRoll = Rng.FRand();
+			const float X = Center.X + Rng.FRandRange(-Half + 110.f, Half - 110.f);
+			const float Y = Center.Y + Rng.FRandRange(-Half + 110.f, Half - 110.f);
+			const float HeightRoll = Rng.FRand();
+			const float GirthRoll = Rng.FRand();
 			const float Yaw = Rng.FRandRange(0.f, 360.f);
-			if (IsForestProtected(X, Y, bDeep)) { continue; }
-
-			float TrunkHeight;
-			float TrunkRadius;
-			float CrownRadius;
-			int32 Kind;
-			int32 Tiers;
-			if (Pick < 0.70f)
-			{
-				Kind = 0; // tall dark taiga spruce
-				TrunkHeight = FMath::Lerp(840.f, 1260.f, TrunkH);
-				TrunkRadius = FMath::Lerp(16.f, 25.f, TrunkRadRoll);
-				CrownRadius = FMath::Lerp(148.f, 238.f, CrownRoll);
-				Tiers = 4;
-			}
-			else if (Pick < 0.905f)
-			{
-				Kind = 1; // lighter, narrower pine
-				TrunkHeight = FMath::Lerp(620.f, 980.f, TrunkH);
-				TrunkRadius = FMath::Lerp(11.f, 18.f, TrunkRadRoll);
-				CrownRadius = FMath::Lerp(105.f, 175.f, CrownRoll);
-				Tiers = 4;
-			}
-			else
-			{
-				Kind = 2; // pale bare birch / snag, a quiet silhouette among the spruces
-				TrunkHeight = FMath::Lerp(650.f, 1050.f, TrunkH);
-				TrunkRadius = FMath::Lerp(8.f, 14.f, TrunkRadRoll);
-				CrownRadius = 0.f;
-				Tiers = 0;
-			}
-			const FTransform Trunk(FRotator(0.f, Yaw, 0.f), FVector(X, Y, TrunkHeight * 0.5f),
-				FVector(TrunkRadius * 2.f / 100.f, TrunkRadius * 2.f / 100.f, TrunkHeight / 100.f));
-			if (Kind == 2) { Batch.BirchTrunks.Add(Trunk); }
-			else { Batch.Trunks.Add(Trunk); }
-
-			if (Tiers > 0)
-			{
-				const bool bLight = Kind == 1 || LightRoll < 0.30f;
-				TArray<FTransform>& Needles = bLight ? Batch.LightNeedles : Batch.DarkNeedles;
-				for (int32 j = 0; j < Tiers; ++j)
-				{
-					const float U = Tiers > 1 ? static_cast<float>(j) / static_cast<float>(Tiers - 1) : 0.f;
-					const float Rad = CrownRadius * (1.f - 0.62f * U);
-					const float TierH = TrunkHeight * (0.34f - 0.06f * U);
-					const float Z = TrunkHeight * (0.46f + 0.15f * (Tiers - 1) * U);
-					Needles.Add(FTransform(FRotator(0.f, Yaw + 47.f * j, 0.f), FVector(X, Y, Z),
-						FVector(Rad * 2.f / 100.f, Rad * 2.f / 100.f, TierH / 100.f)));
-				}
-			}
+			const float SpinRoll = Rng.FRandRange(-8.f, 8.f);
+			const float TiltRoll = Rng.FRandRange(-2.2f, 2.2f);
+			if (IsForestProtected(X, Y, bDeep, bSchoolGone)) { continue; }
+			const float DesiredHeight = FMath::Lerp(860.f, 1390.f, HeightRoll);
+			const float UniformScale = DesiredHeight / FabTreeNativeHeight;
+			Batch.Trees.Add(FTransform(FRotator(TiltRoll, Yaw, SpinRoll), FVector(X, Y, 0.f), FVector(UniformScale)));
+			const float CollisionRadius = FMath::Lerp(18.f, 31.f, GirthRoll);
+			const float ProxyHeight = 250.f;
+			Batch.Trunks.Add(FTransform(FRotator::ZeroRotator, FVector(X, Y, ProxyHeight * 0.5f),
+				FVector(CollisionRadius * 2.f / 100.f, CollisionRadius * 2.f / 100.f, ProxyHeight / 100.f)));
 		}
-
-		// Low shrubs, stones and moss patches break up the forest floor.
-		const int32 ShrubTarget = 2 + Rng.RandRange(0, 3);
-		for (int32 i = 0; i < ShrubTarget; ++i)
+		// Smaller young trees give the understory depth and make the wood feel ancient.
+		const int32 SaplingTarget = 2 + Rng.RandRange(0, 2);
+		for (int32 i = 0; i < SaplingTarget; ++i)
 		{
-			const float X = Center.X + Rng.FRandRange(-Half + 60.f, Half - 60.f);
-			const float Y = Center.Y + Rng.FRandRange(-Half + 60.f, Half - 60.f);
-			const float RX = Rng.FRandRange(38.f, 92.f);
-			const float RY = Rng.FRandRange(38.f, 92.f);
-			const float RZ = Rng.FRandRange(26.f, 58.f);
+			const float X = Center.X + Rng.FRandRange(-Half + 80.f, Half - 80.f);
+			const float Y = Center.Y + Rng.FRandRange(-Half + 80.f, Half - 80.f);
+			const float SizeRoll = Rng.FRand();
 			const float Yaw = Rng.FRandRange(0.f, 360.f);
-			if (IsForestProtected(X, Y, bDeep)) { continue; }
-			Batch.Shrubs.Add(FTransform(FRotator(0.f, Yaw, 0.f), FVector(X, Y, RZ * 0.58f),
-				FVector(RX * 2.f / 100.f, RY * 2.f / 100.f, RZ * 2.f / 100.f)));
+			const float TiltRoll = Rng.FRandRange(-3.f, 3.f);
+			if (IsForestProtected(X, Y, bDeep, bSchoolGone)) { continue; }
+			const float UniformScale = FMath::Lerp(0.14f, 0.255f, SizeRoll);
+			Batch.Trees.Add(FTransform(FRotator(TiltRoll, Yaw, 0.f), FVector(X, Y, 0.f), FVector(UniformScale)));
 		}
-		const int32 RockTarget = Rng.RandRange(0, 2);
+
+		const int32 RockTarget = 0; // keep the floor clean and organic under the Fab canopy
 		for (int32 i = 0; i < RockTarget; ++i)
 		{
 			const float X = Center.X + Rng.FRandRange(-Half + 60.f, Half - 60.f);
@@ -263,11 +229,12 @@ namespace
 			const float RY = Rng.FRandRange(18.f, 52.f);
 			const float RZ = Rng.FRandRange(14.f, 36.f);
 			const float Yaw = Rng.FRandRange(0.f, 360.f);
-			if (IsForestProtected(X, Y, bDeep)) { continue; }
+			if (IsForestProtected(X, Y, bDeep, bSchoolGone)) { continue; }
 			Batch.Rocks.Add(FTransform(FRotator(Rng.FRandRange(-12.f, 12.f), Yaw, Rng.FRandRange(-10.f, 10.f)),
 				FVector(X, Y, RZ * 0.62f), FVector(RX * 2.f / 100.f, RY * 2.f / 100.f, RZ * 2.f / 100.f)));
 		}
-		const int32 PatchTarget = Rng.RandRange(1, 3);
+		// The old dark moss blobs read as holes under the realistic canopy; the ground stays clean.
+		const int32 PatchTarget = 0;
 		for (int32 i = 0; i < PatchTarget; ++i)
 		{
 			const float X = Center.X + Rng.FRandRange(-Half, Half);
@@ -276,7 +243,7 @@ namespace
 			const float RY = Rng.FRandRange(90.f, 220.f);
 			const float RZ = Rng.FRandRange(4.f, 9.f);
 			const float Yaw = Rng.FRandRange(0.f, 360.f);
-			if (IsForestProtected(X, Y, bDeep)) { continue; }
+			if (IsForestProtected(X, Y, bDeep, bSchoolGone)) { continue; }
 			Batch.GroundPatches.Add(FTransform(FRotator(0.f, Yaw, 0.f), FVector(X, Y, RZ * 0.28f),
 				FVector(RX * 2.f / 100.f, RY * 2.f / 100.f, RZ * 2.f / 100.f)));
 		}
@@ -512,6 +479,11 @@ void ANWSStoryPlayerController::BuildForestWorld()
 	const float Width = 1500.f;
 	const float Height = 660.f;
 
+	// Every fixed school / gate / fence mesh is collected so that all of it can vanish
+	// the instant Sarmat steps outside the gate and turns around.
+	ForestSchoolActors.Reset();
+	Kit.Collector = &ForestSchoolActors;
+
 	// Courtyard walk from the gates to the front steps (the forest itself deliberately has no path).
 	Kit.Box(-1080.f, 0.f, 0.6f, 1290.f, 430.f, 3.f, MSidewalk, false, false);
 	Kit.Box(-1120.f, 0.f, -0.1f, 1600.f, 980.f, 4.f, MTrim, false, false);
@@ -598,6 +570,7 @@ void ANWSStoryPlayerController::BuildForestWorld()
 	Kit.Box(ForestGateX, 0.f, 336.f, 16.f, 424.f, 28.f, MFence, false);
 	Kit.Box(ForestGateX, 0.f, 376.f, 44.f, 50.f, 58.f, MRoof, false);
 	Kit.Ball(ForestGateX, 0.f, 420.f, 18.f, 18.f, 18.f, MWhite, false);
+	Kit.Collector = nullptr;
 
 	// ---- Instanced forest geometry --------------------------------------------------------
 	ForestInstancesActor = World->SpawnActor<AActor>(AActor::StaticClass(), FTransform::Identity, P);
@@ -629,11 +602,12 @@ void ANWSStoryPlayerController::BuildForestWorld()
 		C->RegisterComponent();
 		return C;
 	};
-	ForestTrunks = MakeISM(Cylinder, LoadForestMaterial(TEXT("M_StoryForestBark")), true, true);
-	ForestBirchTrunks = MakeISM(Cylinder, LoadForestMaterial(TEXT("M_StoryForestBirch")), true, true);
-	ForestPineDark = MakeISM(Cone, LoadForestMaterial(TEXT("M_StoryForestPineDark")), false, true);
-	ForestPineLight = MakeISM(Cone, LoadForestMaterial(TEXT("M_StoryForestPineLight")), false, true);
-	ForestShrubs = MakeISM(Sphere, LoadForestMaterial(TEXT("M_StoryForestShrub")), false, true);
+	// Invisible narrow trunk colliders; their instances live at the feet of the Fab trees.
+	ForestTrunks = MakeISM(Cylinder, LoadForestMaterial(TEXT("M_StoryForestBark")), true, false);
+	if (ForestTrunks) { ForestTrunks->SetVisibility(false); }
+	// Visible trees: the imported Fab "Mobile Trees Model" (two authored material slots).
+	UStaticMesh* FabTreeMesh = LoadForestObject<UStaticMesh>(TEXT("/Game/NWS/Story/FabTrees/SM_FabMobileTree.SM_FabMobileTree"));
+	ForestTrees = MakeISM(FabTreeMesh, nullptr, false, true);
 	ForestRocks = MakeISM(Sphere, LoadForestMaterial(TEXT("M_StoryForestRock")), false, true);
 	ForestGroundPatches = MakeISM(Sphere, LoadForestMaterial(TEXT("M_StoryForestGroundDark")), false, false);
 
@@ -695,6 +669,8 @@ void ANWSStoryPlayerController::BeginForestScene()
 	bForestEndingShown = false;
 	bForestFinaleActive = false;
 	bForestDeep = false;
+	bForestSchoolGone = false;
+	bForestHasLeftGates = false;
 	ForestTime = 0.f;
 	ForestFinaleElapsed = 0.f;
 	ForestFinaleAt = 600.f;
@@ -705,6 +681,9 @@ void ANWSStoryPlayerController::BeginForestScene()
 	ForestRegenCooldown = 0.f;
 	ForestStreamTimer = 0.f;
 	ForestLogAccum = 0.f;
+	ForestWalkRegenTimer = 0.f;
+	HouseCheatBuffer.Reset();
+	ForestCheatBuffer.Reset();
 	ForestCellX = 1000000;
 	ForestCellY = 1000000;
 	ForestCellEpochs.Reset();
@@ -730,8 +709,8 @@ void ANWSStoryPlayerController::BeginForestScene()
 		const FBoxSphereBounds TB = ForestTrunks->GetBounds();
 		FVector GroundOrigin, GroundExtent;
 		ForestGroundActor->GetActorBounds(true, GroundOrigin, GroundExtent);
-		UE_LOG(LogNWS, Log, TEXT("NWS FOREST: debug bounds — trunks=%d registered=%d origin=(%.0f,%.0f,%.0f) extent=%.0f; ground origin=(%.0f,%.0f,%.0f) extent=%.0f"),
-			ForestTrunks->GetInstanceCount(), ForestTrunks->IsRegistered() ? 1 : 0,
+		UE_LOG(LogNWS, Log, TEXT("NWS FOREST: debug bounds — trunks=%d fabTrees=%d registered=%d origin=(%.0f,%.0f,%.0f) extent=%.0f; ground origin=(%.0f,%.0f,%.0f) extent=%.0f"),
+			ForestTrunks->GetInstanceCount(), ForestTrees ? ForestTrees->GetInstanceCount() : -1, ForestTrunks->IsRegistered() ? 1 : 0,
 			TB.Origin.X, TB.Origin.Y, TB.Origin.Z, TB.BoxExtent.Size(),
 			GroundOrigin.X, GroundOrigin.Y, GroundOrigin.Z, GroundExtent.Size());
 	}
@@ -797,7 +776,7 @@ void ANWSStoryPlayerController::RebuildForestInstances()
 	FForestBatch Batch;
 	for (const FIntPoint& Cell : ForestActiveCells)
 	{
-		AppendForestCell(Cell, ForestCellEpochs.FindRef(Cell), bForestDeep, Batch);
+		AppendForestCell(Cell, ForestCellEpochs.FindRef(Cell), bForestDeep, bForestSchoolGone, Batch);
 	}
 	auto Feed = [](UInstancedStaticMeshComponent* ISM, const TArray<FTransform>& Transforms)
 	{
@@ -806,18 +785,30 @@ void ANWSStoryPlayerController::RebuildForestInstances()
 		if (Transforms.Num() > 0) { ISM->AddInstances(Transforms, false, false); }
 	};
 	Feed(ForestTrunks, Batch.Trunks);
-	Feed(ForestBirchTrunks, Batch.BirchTrunks);
-	Feed(ForestPineDark, Batch.DarkNeedles);
-	Feed(ForestPineLight, Batch.LightNeedles);
-	Feed(ForestShrubs, Batch.Shrubs);
+	Feed(ForestTrees, Batch.Trees);
 	Feed(ForestRocks, Batch.Rocks);
 	Feed(ForestGroundPatches, Batch.GroundPatches);
-	UE_LOG(LogNWS, Log, TEXT("NWS FOREST: instanced wood rebuilt — cells=%d trees=%d needles=%d bushes=%d stones=%d"),
-		ForestActiveCells.Num(), Batch.Trunks.Num() + Batch.BirchTrunks.Num(),
-		Batch.DarkNeedles.Num() + Batch.LightNeedles.Num(), Batch.Shrubs.Num(), Batch.Rocks.Num());
+	UE_LOG(LogNWS, Log, TEXT("NWS FOREST: instanced wood rebuilt — cells=%d fabTrees=%d colliders=%d stones=%d moss=%d"),
+		ForestActiveCells.Num(), Batch.Trees.Num(), Batch.Trunks.Num(), Batch.Rocks.Num(), Batch.GroundPatches.Num());
 }
 
-void ANWSStoryPlayerController::RegenerateForestBehind()
+void ANWSStoryPlayerController::HideForestSchool()
+{
+	if (bForestSchoolGone) { return; }
+	bForestSchoolGone = true;
+	int32 Hidden = 0;
+	for (AStaticMeshActor* Actor : ForestSchoolActors)
+	{
+		if (!Actor) { continue; }
+		Actor->SetActorHiddenInGame(true);
+		Actor->SetActorEnableCollision(false);
+		++Hidden;
+	}
+	ForestSchoolActors.Reset();
+	UE_LOG(LogNWS, Log, TEXT("NWS FOREST: Sarmat stepped outside the gates and turned — the school, gates and fence vanished instantly (%d meshes)."), Hidden);
+}
+
+void ANWSStoryPlayerController::RegenerateForestBehind(bool bFromTurn)
 {
 	if (!StoryPawn) { return; }
 	const FVector P = StoryPawn->GetActorLocation();
@@ -839,7 +830,10 @@ void ANWSStoryPlayerController::RegenerateForestBehind()
 	if (Changed > 0)
 	{
 		RebuildForestInstances();
-		UE_LOG(LogNWS, Log, TEXT("NWS FOREST: Sarmat turned; the wood changed behind his back (%d cells)."), Changed);
+		if (bFromTurn)
+		{
+			UE_LOG(LogNWS, Log, TEXT("NWS FOREST: Sarmat turned; the wood changed behind his back (%d cells)."), Changed);
+		}
 	}
 }
 
@@ -947,13 +941,13 @@ FVector ANWSStoryPlayerController::ChooseForestRevealPoint() const
 	FForestBatch All;
 	for (const FIntPoint& Cell : ForestActiveCells)
 	{
-		AppendForestCell(Cell, ForestCellEpochs.FindRef(Cell), bForestDeep, All);
+		AppendForestCell(Cell, ForestCellEpochs.FindRef(Cell), bForestDeep, bForestSchoolGone, All);
 	}
 	const FVector2D A(P.X, P.Y);
 	auto IsClear = [&](const FVector2D& Target2)
 	{
 		const float RealX = Target2.X, RealY = Target2.Y;
-		if (RealX > -2900.f && RealX < -1620.f && FMath::Abs(RealY) < 900.f) { return false; }
+		if (!bForestSchoolGone && RealX > -2900.f && RealX < -1620.f && FMath::Abs(RealY) < 900.f) { return false; }
 		auto Inspect = [&](const TArray<FTransform>& Trunks)
 		{
 			for (const FTransform& T : Trunks)
@@ -966,7 +960,7 @@ FVector ANWSStoryPlayerController::ChooseForestRevealPoint() const
 			}
 			return true;
 		};
-		return Inspect(All.Trunks) && Inspect(All.BirchTrunks);
+		return Inspect(All.Trunks);
 	};
 	const float Distances[] = { 470.f, 430.f, 390.f, 510.f, 350.f, 550.f };
 	const float Laterals[] = { 0.f, 55.f, -55.f, 110.f, -110.f, 170.f, -170.f };
@@ -1048,7 +1042,7 @@ void ANWSStoryPlayerController::FinishForestFinale()
 	bForestEndingShown = true;
 	ForestEndingStartedAt = ForestTime;
 	UpdateForestHudSnapshot();
-	UE_LOG(LogNWS, Log, TEXT("NWS STORY: Slender static finished; ending card shown (на этом пока всё)."));
+	UE_LOG(LogNWS, Log, TEXT("NWS STORY: Slender static finished; chapter ending card shown (КОНЕЦ ПЕРВОЙ ГЛАВЫ...)."));
 }
 
 void ANWSStoryPlayerController::LogForestDevState(float DeltaSeconds)
@@ -1061,8 +1055,8 @@ void ANWSStoryPlayerController::LogForestDevState(float DeltaSeconds)
 	{
 		const FVector P = StoryPawn->GetActorLocation();
 		const FRotator R = GetControlRotation();
-		UE_LOG(LogNWS, Log, TEXT("NWS FOREST DEV: time=%.2f x=%.0f y=%.0f z=%.0f yaw=%.1f pitch=%.1f deep=%d cells=%d finale=%d elapsed=%.2f ending=%d"),
-			ForestTime, P.X, P.Y, P.Z, R.Yaw, R.Pitch, bForestDeep ? 1 : 0, ForestActiveCells.Num(),
+		UE_LOG(LogNWS, Log, TEXT("NWS FOREST DEV: time=%.2f x=%.0f y=%.0f z=%.0f yaw=%.1f pitch=%.1f deep=%d outside=%d gone=%d cells=%d finale=%d elapsed=%.2f ending=%d"),
+			ForestTime, P.X, P.Y, P.Z, R.Yaw, R.Pitch, bForestDeep ? 1 : 0, bForestHasLeftGates ? 1 : 0, bForestSchoolGone ? 1 : 0, ForestActiveCells.Num(),
 			bForestFinaleActive ? 1 : 0, ForestFinaleElapsed, bForestEndingShown ? 1 : 0);
 	}
 }
@@ -1112,6 +1106,21 @@ void ANWSStoryPlayerController::TickForest(float DeltaSeconds)
 		return;
 	}
 
+	// Developer cheat: typing "skip" drops the forest clock straight to 09:55,
+	// leaving exactly five seconds of night before the Slender reveal.
+	if (WasInputKeyJustPressed(EKeys::S)) { ForestCheatBuffer.AppendChar(TEXT('s')); }
+	if (WasInputKeyJustPressed(EKeys::K)) { ForestCheatBuffer.AppendChar(TEXT('k')); }
+	if (WasInputKeyJustPressed(EKeys::I)) { ForestCheatBuffer.AppendChar(TEXT('i')); }
+	if (WasInputKeyJustPressed(EKeys::P)) { ForestCheatBuffer.AppendChar(TEXT('p')); }
+	if (ForestCheatBuffer.Len() > 8) { ForestCheatBuffer.RightChopInline(ForestCheatBuffer.Len() - 8); }
+	if (ForestCheatBuffer.EndsWith(TEXT("skip")))
+	{
+		ForestCheatBuffer.Reset();
+		ForestTime = ForestFinaleAt - 5.f; // 595.0 seconds = 09:55, five seconds before 10:00
+		UpdateForestEnvironment(0.f);
+		UE_LOG(LogNWS, Log, TEXT("NWS CHEAT: forest code 'skip' accepted — clock jumped to 09:55 (%.2f s); finale in 5.0 game seconds."), ForestTime);
+	}
+
 	if (ForestTime >= ForestFinaleAt)
 	{
 		TriggerForestFinale();
@@ -1120,7 +1129,9 @@ void ANWSStoryPlayerController::TickForest(float DeltaSeconds)
 		return;
 	}
 
-	if (StoryPawn->GetActorLocation().X > ForestDeepX) { bForestDeep = true; }
+	const float PawnX = StoryPawn->GetActorLocation().X;
+	if (PawnX > ForestDeepX) { bForestDeep = true; }
+	if (PawnX >= ForestLeaveGatesX) { bForestHasLeftGates = true; }
 	UpdateForestEnvironment(DeltaSeconds);
 
 	// Look and move. The forest itself is the only obstacle; there are no paths, markers or compasses.
@@ -1137,11 +1148,18 @@ void ANWSStoryPlayerController::TickForest(float DeltaSeconds)
 	if (ForestRegenCooldown <= 0.f)
 	{
 		ForestTurnAccum += FMath::Abs(FMath::DegreesToRadians(YawDelta));
-		if (ForestTurnAccum >= FMath::DegreesToRadians(34.f))
+		if (ForestTurnAccum >= FMath::DegreesToRadians(16.f))
 		{
 			ForestTurnAccum = 0.f;
-			ForestRegenCooldown = 0.26f;
-			RegenerateForestBehind();
+			ForestRegenCooldown = 0.09f;
+			if (bForestHasLeftGates && !bForestSchoolGone)
+			{
+				// As soon as he is outside the gates and starts any real turn, the school
+				// (with gates, fence and courtyard) is simply gone. The wood instantly grows
+				// over the place where it stood, as long as it is behind his back.
+				HideForestSchool();
+			}
+			RegenerateForestBehind(true);
 		}
 	}
 
@@ -1167,6 +1185,22 @@ void ANWSStoryPlayerController::TickForest(float DeltaSeconds)
 		if (UCharacterMovementComponent* Movement = StoryPawn->GetCharacterMovement()) { Movement->MaxWalkSpeed = ForestWalkSpeed; }
 	}
 	if (WasInputKeyJustPressed(EKeys::SpaceBar)) { StoryPawn->Jump(); }
+
+	// While Sarmat is actually walking, the wood behind him keeps reshuffling every
+	// fraction of a second — so when he turns around, the way back is already different.
+	if (StoryPawn->GetVelocity().Size2D() > 25.f)
+	{
+		ForestWalkRegenTimer += DeltaSeconds;
+		if (ForestWalkRegenTimer >= 0.24f)
+		{
+			ForestWalkRegenTimer = 0.f;
+			RegenerateForestBehind(false);
+		}
+	}
+	else
+	{
+		ForestWalkRegenTimer = FMath::Min(ForestWalkRegenTimer, 0.18f);
+	}
 
 	ForestStreamTimer += DeltaSeconds;
 	if (ForestStreamTimer >= 0.18f)

@@ -149,31 +149,51 @@ int32 SNWSStoryHud::OnPaint(
 
 	if (Snapshot.bEnding)
 	{
-		// The final card: a clean black screen with the chapter's closing line.
+		// Chapter one closing card: black, a narrow red rule, a quiet title slide-in.
 		Fill(LayerId, 0.f, 0.f, static_cast<float>(Size.X), static_cast<float>(Size.Y),
 			FLinearColor(0.f, 0.f, 0.f, 1.f));
-		const float Alpha = FMath::Clamp(Snapshot.EndingAlpha, 0.f, 1.f);
-		const FSlateFontInfo EndFont = HudFont("Black", 58.f, 30);
-		const FString EndLine = TEXT("на этом пока всё");
+		const float Raw = FMath::Clamp(Snapshot.EndingAlpha, 0.f, 1.f);
+		const float Alpha = Raw * Raw * (3.f - 2.f * Raw);
+		const float CX = static_cast<float>(Size.X) * 0.5f;
+		const float CY = static_cast<float>(Size.Y) * 0.46f;
+		const float Rise = (1.f - Alpha) * 16.f;
+		const float H = static_cast<float>(Size.Y);
+
+		// Almost invisible blood-red lamp behind the lettering, then thin ornamental rules.
+		Fill(LayerId + 1, CX - 420.f, CY - 170.f, 840.f, 340.f, FLinearColor(0.045f, 0.004f, 0.006f, Alpha * 0.72f));
+		Fill(LayerId + 1, CX - 420.f, CY - 170.f, 840.f, 1.f, FLinearColor(0.40f, 0.045f, 0.04f, Alpha * 0.55f));
+		Fill(LayerId + 1, CX - 420.f, CY + 170.f, 840.f, 1.f, FLinearColor(0.40f, 0.045f, 0.04f, Alpha * 0.55f));
+		Fill(LayerId + 1, CX - 420.f, CY - 170.f, 1.f, 340.f, FLinearColor(0.40f, 0.045f, 0.04f, Alpha * 0.35f));
+		Fill(LayerId + 1, CX + 420.f, CY - 170.f, 1.f, 340.f, FLinearColor(0.40f, 0.045f, 0.04f, Alpha * 0.35f));
+		// Centre medallion on the upper frame.
+		Fill(LayerId + 2, CX - 4.f, CY - 174.f, 8.f, 8.f, FLinearColor(0.78f, 0.08f, 0.06f, Alpha));
+		Fill(LayerId + 2, CX - 15.f, CY - 171.f, 8.f, 2.f, FLinearColor(0.78f, 0.08f, 0.06f, Alpha * 0.8f));
+		Fill(LayerId + 2, CX + 7.f, CY - 171.f, 8.f, 2.f, FLinearColor(0.78f, 0.08f, 0.06f, Alpha * 0.8f));
+
+		DrawCenteredText(LayerId + 3, TEXT("ГЛАВА I   /   ЭТИ СНЫ"), HudFont("Bold", 12.f, 240), CX, CY - 104.f + Rise,
+			FLinearColor(0.74f, 0.105f, 0.085f, Alpha));
+		// Main line: big, warm-white, widely spaced, rising into place.
+		const FSlateFontInfo EndFont = HudFont("Black", 46.f, 55);
+		const FString EndLine = TEXT("КОНЕЦ ПЕРВОЙ ГЛАВЫ...");
 		const FVector2D EndSize = MeasureHudText(EndLine, EndFont);
-		const float EndX = static_cast<float>(Size.X) * 0.5f;
-		const float EndY = static_cast<float>(Size.Y) * 0.47f;
-		FSlateDrawElement::MakeText(OutDrawElements, LayerId + 1,
-			RectGeo(EndX - static_cast<float>(EndSize.X) * 0.5f, EndY - static_cast<float>(EndSize.Y) * 0.5f,
+		FSlateDrawElement::MakeText(OutDrawElements, LayerId + 4,
+			RectGeo(CX - static_cast<float>(EndSize.X) * 0.5f + 2.f, CY - static_cast<float>(EndSize.Y) * 0.5f + Rise + 2.5f,
 				static_cast<float>(EndSize.X) + 16.f, static_cast<float>(EndSize.Y) + 12.f),
-			EndLine, EndFont, ESlateDrawEffect::None, FLinearColor(0.94f, 0.94f, 0.92f, Alpha));
-		DrawCenteredText(LayerId + 1, TEXT("ГЛАВА I  /  ЭТИ СНЫ"), HudFont("Bold", 11.5f, 190),
-			static_cast<float>(Size.X) * 0.5f, static_cast<float>(Size.Y) * 0.47f - 68.f,
-			FLinearColor(0.58f, 0.07f, 0.06f, Alpha * 0.9f));
-		Fill(LayerId + 1, static_cast<float>(Size.X) * 0.5f - 42.f, static_cast<float>(Size.Y) * 0.47f + 48.f,
-			84.f, 3.5f, FLinearColor(0.78f, 0.035f, 0.03f, Alpha * 0.9f));
-		DrawCenteredText(LayerId + 1, TEXT("продолжение следует..."), HudFont("Regular", 15.f, 80),
-			static_cast<float>(Size.X) * 0.5f, static_cast<float>(Size.Y) * 0.47f + 92.f,
-			FLinearColor(0.62f, 0.62f, 0.62f, Alpha * 0.8f));
-		DrawCenteredText(LayerId + 1, TEXT("ESC  —  В МЕНЮ"), HudFont("Bold", 11.f, 170),
-			static_cast<float>(Size.X) * 0.5f, static_cast<float>(Size.Y) - 52.f,
+			EndLine, EndFont, ESlateDrawEffect::None, FLinearColor(0.0f, 0.0f, 0.0f, Alpha * 0.9f));
+		FSlateDrawElement::MakeText(OutDrawElements, LayerId + 5,
+			RectGeo(CX - static_cast<float>(EndSize.X) * 0.5f, CY - static_cast<float>(EndSize.Y) * 0.5f + Rise,
+				static_cast<float>(EndSize.X) + 16.f, static_cast<float>(EndSize.Y) + 12.f),
+			EndLine, EndFont, ESlateDrawEffect::None, FLinearColor(0.955f, 0.945f, 0.905f, Alpha));
+
+		// Red rule grows outwards under the title.
+		const float RuleW = FMath::Lerp(36.f, 230.f, Alpha);
+		Fill(LayerId + 4, CX - RuleW * 0.5f, CY + 37.f, RuleW, 2.4f, FLinearColor(0.80f, 0.075f, 0.06f, Alpha * 0.95f));
+		Fill(LayerId + 5, CX - 3.5f, CY + 34.5f, 7.f, 7.f, FLinearColor(0.93f, 0.24f, 0.18f, Alpha));
+		DrawCenteredText(LayerId + 4, TEXT("продолжение следует..."), HudFont("Italic", 16.f, 75), CX, CY + 80.f + Rise,
+			FLinearColor(0.66f, 0.64f, 0.62f, Alpha * 0.88f));
+		DrawCenteredText(LayerId + 4, TEXT("ESC  —  В МЕНЮ"), HudFont("Bold", 11.f, 190), CX, H - 52.f,
 			FLinearColor(0.55f, 0.55f, 0.55f, Alpha * 0.72f));
-		return LayerId + 5;
+		return LayerId + 8;
 	}
 
 	const float CrossAlpha = FMath::Clamp(Snapshot.CrosshairAlpha, 0.f, 1.f);
