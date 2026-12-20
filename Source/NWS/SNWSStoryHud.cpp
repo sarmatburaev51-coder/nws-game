@@ -156,6 +156,94 @@ int32 SNWSStoryHud::OnPaint(
 		}
 	}
 
+	// School-morning objective panel in the top-right corner.
+	if (Snapshot.bHouseMode && Snapshot.ObjectiveAlpha > 0.001f)
+	{
+		const float A = FMath::Clamp(Snapshot.ObjectiveAlpha, 0.f, 1.f);
+		const float PanelW = 466.f;
+		const float Slide = (1.f - A) * 34.f;
+		const float PanelX = static_cast<float>(Size.X) - 40.f - PanelW + Slide;
+		const float PanelY = 34.f;
+		const float InnerX = PanelX + 22.f;
+		const float InnerW = PanelW - 44.f;
+		const FSlateFontInfo HeadFont = HudFont("Bold", 11.f, 175);
+		const FSlateFontInfo MainFont = HudFont("Black", 21.f, 24);
+		const FSlateFontInfo DetailFont = HudFont("Regular", 12.8f, 22);
+
+		auto WrapText = [&](const FString& Text, const FSlateFontInfo& Font, float MaxWidth)
+		{
+			TArray<FString> Lines;
+			TArray<FString> Words;
+			Text.ParseIntoArray(Words, TEXT(" "), true);
+			FString Current;
+			for (const FString& Word : Words)
+			{
+				const FString Candidate = Current.IsEmpty() ? Word : Current + TEXT(" ") + Word;
+				if (!Current.IsEmpty() && static_cast<float>(MeasureHudText(Candidate, Font).X) > MaxWidth)
+				{
+					Lines.Add(Current);
+					Current = Word;
+				}
+				else
+				{
+					Current = Candidate;
+				}
+			}
+			if (!Current.IsEmpty()) { Lines.Add(Current); }
+			return Lines;
+		};
+		const TArray<FString> DetailLines = Snapshot.ObjectiveDetail.IsEmpty()
+			? TArray<FString>()
+			: WrapText(Snapshot.ObjectiveDetail, DetailFont, InnerW);
+		const float DetailY = PanelY + 172.f;
+		const float PanelH = 172.f + (DetailLines.Num() > 0 ? DetailLines.Num() * 19.f + 8.f : 0.f) + 16.f;
+		Fill(LayerId + 1, PanelX, PanelY, PanelW, PanelH, FLinearColor(0.025f, 0.026f, 0.032f, 0.70f * A));
+		Fill(LayerId + 2, PanelX, PanelY, 3.f, PanelH, FLinearColor(0.68f, 0.085f, 0.065f, 0.95f * A));
+		Fill(LayerId + 2, PanelX + 22.f, PanelY + 72.f, 34.f, 2.f, FLinearColor(0.68f, 0.085f, 0.065f, 0.95f * A));
+
+		FSlateDrawElement::MakeText(OutDrawElements, LayerId + 3, RectGeo(InnerX, PanelY + 14.f, InnerW, 18.f),
+			TEXT("НОВАЯ ЦЕЛЬ"), HeadFont, ESlateDrawEffect::None, FLinearColor(0.86f, 0.24f, 0.20f, A));
+		FSlateDrawElement::MakeText(OutDrawElements, LayerId + 3, RectGeo(InnerX, PanelY + 33.f, InnerW, 32.f),
+			Snapshot.ObjectiveMain.IsEmpty() ? FString(TEXT("СОБРАТЬСЯ В ШКОЛУ")) : Snapshot.ObjectiveMain,
+			MainFont, ESlateDrawEffect::None, FLinearColor(0.95f, 0.94f, 0.90f, A));
+
+		for (int32 i = 0; i < Snapshot.ObjectiveItems.Num() && i < 3; ++i)
+		{
+			const float RowY = PanelY + 86.f + i * 27.f;
+			const bool bDone = i < Snapshot.ObjectiveCurrent;
+			const bool bCurrent = i == Snapshot.ObjectiveCurrent;
+			const FName Face = bCurrent ? FName("Bold") : FName("Regular");
+			const FSlateFontInfo RowFont = HudFont(Face, 15.5f, 8);
+			const FLinearColor RowColor = bDone
+				? FLinearColor(0.52f, 0.52f, 0.50f, 0.62f * A)
+				: (bCurrent ? FLinearColor(0.97f, 0.96f, 0.92f, A) : FLinearColor(0.60f, 0.61f, 0.60f, 0.72f * A));
+			// Small square / diamond marker.
+			if (bCurrent)
+			{
+				Fill(LayerId + 3, InnerX, RowY + 9.f, 7.f, 7.f, FLinearColor(0.80f, 0.20f, 0.16f, A));
+			}
+			else
+			{
+				Fill(LayerId + 3, InnerX + 1.f, RowY + 10.f, 5.f, 5.f, RowColor);
+			}
+			const FString RowText = Snapshot.ObjectiveItems[i];
+			FSlateDrawElement::MakeText(OutDrawElements, LayerId + 3,
+				RectGeo(InnerX + 18.f, RowY, InnerW - 18.f, 24.f), RowText, RowFont, ESlateDrawEffect::None, RowColor);
+			if (bDone)
+			{
+				const float TextW = FMath::Max(static_cast<float>(MeasureHudText(RowText, RowFont).X), 20.f);
+				Fill(LayerId + 4, InnerX + 17.f, RowY + 14.f, TextW + 3.f, 1.6f,
+					FLinearColor(0.80f, 0.25f, 0.20f, 0.85f * A));
+			}
+		}
+		for (int32 i = 0; i < DetailLines.Num(); ++i)
+		{
+			FSlateDrawElement::MakeText(OutDrawElements, LayerId + 3,
+				RectGeo(InnerX, DetailY + i * 19.f, InnerW, 20.f), DetailLines[i], DetailFont,
+				ESlateDrawEffect::None, FLinearColor(0.76f, 0.75f, 0.70f, 0.92f * A));
+		}
+	}
+
 	// Thin white contour around the interactable object and the F keycap on it.
 	if (Snapshot.bHasTarget && CrossAlpha > 0.01f)
 	{
@@ -191,6 +279,22 @@ int32 SNWSStoryHud::OnPaint(
 			FLinearColor(1.f, 1.f, 1.f, 0.95f * CrossAlpha), 1.3f);
 		DrawCenteredText(LayerId + 4, TEXT("F"), HudFont("Bold", 20.f, 0), SafeKeyX, SafeKeyY - 1.f,
 			FLinearColor(1.f, 1.f, 1.f, CrossAlpha));
+
+		if (!Snapshot.TargetVerb.IsEmpty())
+		{
+			const FSlateFontInfo VerbFont = HudFont("Bold", 12.4f, 65);
+			const float VerbW = FMath::Min(static_cast<float>(Size.X) - 32.f,
+				static_cast<float>(MeasureHudText(Snapshot.TargetVerb, VerbFont).X) + 30.f);
+			const float VerbH = 29.f;
+			const float VerbX = FMath::Clamp(SafeKeyX, VerbW * 0.5f + 14.f, static_cast<float>(Size.X) - VerbW * 0.5f - 14.f);
+			const float VerbY = FMath::Clamp(SafeKeyY + 44.f, 40.f, static_cast<float>(Size.Y) - 86.f);
+			Fill(LayerId + 3, VerbX - VerbW * 0.5f, VerbY - VerbH * 0.5f, VerbW, VerbH,
+				FLinearColor(0.015f, 0.015f, 0.018f, 0.78f * CrossAlpha));
+			Fill(LayerId + 4, VerbX - VerbW * 0.5f, VerbY - VerbH * 0.5f, 3.f, VerbH,
+				FLinearColor(0.74f, 0.11f, 0.085f, 0.95f * CrossAlpha));
+			DrawCenteredText(LayerId + 5, Snapshot.TargetVerb, VerbFont, VerbX, VerbY - 0.5f,
+				FLinearColor(0.97f, 0.96f, 0.92f, CrossAlpha));
+		}
 	}
 
 	if (Snapshot.bKillButton && CrossAlpha > 0.01f)
@@ -212,20 +316,6 @@ int32 SNWSStoryHud::OnPaint(
 		Fill(LayerId + 6, CenterX - 2.2f, CenterY - 2.2f, 4.4f, 4.4f, FLinearColor(1.f, 1.f, 1.f, 0.82f * CrossAlpha));
 	}
 
-	// Subtitle strip at the bottom of the screen while the waking voice line plays.
-	if (!Snapshot.SubtitleText.IsEmpty() && Snapshot.SubtitleAlpha > 0.001f)
-	{
-		const float A = FMath::Clamp(Snapshot.SubtitleAlpha, 0.f, 1.f);
-		const float SubY = static_cast<float>(Size.Y) - 132.f;
-		Fill(LayerId + 9, 0.f, SubY - 34.f, static_cast<float>(Size.X), 68.f,
-			FLinearColor(0.f, 0.f, 0.f, 0.34f * A));
-		const FSlateFontInfo SubFont = HudFont("Bold", 23.f, 35);
-		DrawCenteredText(LayerId + 10, Snapshot.SubtitleText, SubFont, CenterX + 1.6f, SubY + 1.6f,
-			FLinearColor(0.f, 0.f, 0.f, 0.86f * A));
-		DrawCenteredText(LayerId + 11, Snapshot.SubtitleText, SubFont, CenterX, SubY,
-			FLinearColor(0.98f, 0.97f, 0.92f, 0.98f * A));
-	}
-
 	// Player charges a throw by holding RMB, then releases it.
 	if (Snapshot.bHouseMode && Snapshot.bCarryingItem && Snapshot.bChargingThrow && CrossAlpha > 0.01f)
 	{
@@ -241,6 +331,29 @@ int32 SNWSStoryHud::OnPaint(
 		Fill(LayerId + 9, BarX, BarY, FillW, BarH, FLinearColor(0.93f, 0.93f, 0.88f, 0.95f));
 		DrawCenteredText(LayerId + 9, TEXT("БРОСОК"), HudFont("Bold", 11.f, 170),
 			CenterX, BarY - 19.f, FLinearColor(0.96f, 0.96f, 0.92f, 0.92f));
+	}
+
+	// Hold-F preparation progress at the kitchen table.
+	if (Snapshot.bShowHoldProgress && CrossAlpha > 0.01f)
+	{
+		const float BarW = 248.f;
+		const float BarH = 9.f;
+		const float BarX = CenterX - BarW * 0.5f;
+		const float BarY = static_cast<float>(Size.Y) - 138.f;
+		Fill(LayerId + 7, BarX - 2.f, BarY - 2.f, BarW + 4.f, BarH + 4.f,
+			FLinearColor(0.f, 0.f, 0.f, 0.60f * CrossAlpha));
+		StrokeRect(LayerId + 8, BarX - 2.f, BarY - 2.f, BarW + 4.f, BarH + 4.f,
+			FLinearColor(1.f, 1.f, 1.f, 0.85f * CrossAlpha), 1.1f);
+		Fill(LayerId + 9, BarX, BarY, BarW * FMath::Clamp(Snapshot.HoldProgress, 0.f, 1.f), BarH,
+			FLinearColor(0.96f, 0.92f, 0.82f, 0.96f * CrossAlpha));
+		const FString HoldText = Snapshot.HoldLabel.IsEmpty() ? FString(TEXT("ГОТОВИМ БУТЕРБРОД")) : Snapshot.HoldLabel;
+		const FSlateFontInfo HoldFont = HudFont("Bold", 11.2f, 150);
+		const float HoldTextW = FMath::Min(static_cast<float>(Size.X) - 24.f,
+			static_cast<float>(MeasureHudText(HoldText, HoldFont).X) + 30.f);
+		Fill(LayerId + 8, CenterX - HoldTextW * 0.5f, BarY - 35.f, HoldTextW, 25.f,
+			FLinearColor(0.015f, 0.015f, 0.018f, 0.72f * CrossAlpha));
+		DrawCenteredText(LayerId + 9, HoldText, HoldFont, CenterX, BarY - 22.f,
+			FLinearColor(0.97f, 0.96f, 0.92f, 0.97f * CrossAlpha));
 	}
 
 	// Opening fade from black and the knife-impact fade to black.

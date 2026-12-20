@@ -142,8 +142,6 @@ ANWSStoryPlayerController::ANWSStoryPlayerController()
 	if (StabFinder.Succeeded()) { StabSound = StabFinder.Object; }
 	static ConstructorHelpers::FObjectFinder<USoundBase> PantFinder(TEXT("/Game/NWS/Story/SW_StoryPant.SW_StoryPant"));
 	if (PantFinder.Succeeded()) { PantSound = PantFinder.Object; }
-	static ConstructorHelpers::FObjectFinder<USoundBase> VoiceFinder(TEXT("/Game/NWS/Story/SW_StoryVoiceWake.SW_StoryVoiceWake"));
-	if (VoiceFinder.Succeeded()) { VoiceSound = VoiceFinder.Object; }
 	static ConstructorHelpers::FObjectFinder<USoundBase> HouseThemeFinder(TEXT("/Game/NWS/Story/SW_StoryHouseTheme.SW_StoryHouseTheme"));
 	if (HouseThemeFinder.Succeeded()) { HouseThemeSound = HouseThemeFinder.Object; }
 }
@@ -205,7 +203,7 @@ void ANWSStoryPlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason
 
 void ANWSStoryPlayerController::StopStoryAudio()
 {
-	for (UAudioComponent* Audio : { WindAudio.Get(), TensionAudio.Get(), KillMusicAudio.Get(), PantAudio.Get(), VoiceAudio.Get(), HouseThemeAudio.Get() })
+	for (UAudioComponent* Audio : { WindAudio.Get(), TensionAudio.Get(), KillMusicAudio.Get(), PantAudio.Get(), HouseThemeAudio.Get() })
 	{
 		if (Audio)
 		{
@@ -217,7 +215,6 @@ void ANWSStoryPlayerController::StopStoryAudio()
 	TensionAudio = nullptr;
 	KillMusicAudio = nullptr;
 	PantAudio = nullptr;
-	VoiceAudio = nullptr;
 	HouseThemeAudio = nullptr;
 }
 
@@ -705,7 +702,7 @@ void ANWSStoryPlayerController::Tick(float DeltaSeconds)
 	{
 		PauseToggleGuard = FMath::Max(0.f, PauseToggleGuard - DeltaSeconds);
 	}
-	if (!bPauseMenuOpen && PauseToggleGuard <= 0.f && !bReturningToMenu && !bHouseTransitionRequested
+	if (!bPauseMenuOpen && !bHouseEndingShown && PauseToggleGuard <= 0.f && !bReturningToMenu && !bHouseTransitionRequested
 		&& StoryPawn && StoryHudWidget.IsValid() && WasInputKeyJustPressed(EKeys::Escape))
 	{
 		OpenStoryPause();

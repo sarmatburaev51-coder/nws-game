@@ -101,6 +101,7 @@ make_house("M_StoryFruitOrange", (0.85, 0.32, 0.06), 0.65, 0.0, False)
 make_house("M_StoryFruitGreen", (0.42, 0.60, 0.12), 0.55, 0.0, False)
 make_house("M_StoryBread", (0.55, 0.32, 0.12), 0.85, 0.0, False)
 make_house("M_StoryScreen", (0.035, 0.060, 0.090), 0.12, 0.01, False, metallic=0.2)
+make_house("M_StoryButter", (0.95, 0.82, 0.48), 0.50, 0.0, False)
 
 
 def make_mirror_material():

@@ -15,6 +15,31 @@ class UTextureRenderTarget2D;
 class UMaterialInstanceDynamic;
 class SNWSStoryPause;
 
+/** Quest items for the school-morning sequence. */
+enum class EHouseQuestItem : uint8
+{
+	None,
+	Algebra,
+	Literature,
+	History,
+	Board,
+	Knife,
+	Bread,
+	Butter,
+	Sandwich
+};
+
+/** What the house HUD is aimed at right now. */
+enum class EHouseInteractKind : uint8
+{
+	None,
+	Pickable,
+	Backpack,
+	PrepStation,
+	Fridge,
+	FrontDoor
+};
+
 /** Per-frame state consumed by the code-painted story HUD. */
 struct FStoryHudSnapshot
 {
@@ -30,8 +55,15 @@ struct FStoryHudSnapshot
 	bool bCarryingItem = false;
 	bool bChargingThrow = false;
 	float ThrowCharge = 0.f;
-	FString SubtitleText;
-	float SubtitleAlpha = 0.f;
+	FString TargetVerb;
+	FString ObjectiveMain;
+	TArray<FString> ObjectiveItems;
+	int32 ObjectiveCurrent = 0;
+	FString ObjectiveDetail;
+	float ObjectiveAlpha = 0.f;
+	bool bShowHoldProgress = false;
+	float HoldProgress = 0.f;
+	FString HoldLabel;
 };
 
 /**
@@ -80,6 +112,16 @@ private:
 	void OpenStoryPause();
 	void CloseStoryPause();
 	void ExitStoryFromPause();
+	EHouseQuestItem GetHouseQuestKind(AActor* Actor) const;
+	bool IsIngredientPlaced(EHouseQuestItem Kind) const;
+	void TickHouseKnifeVision(float DeltaSeconds);
+	void UpdateHouseDeviceAnimations(float DeltaSeconds);
+	void LogHouseDevState(float DeltaSeconds);
+	void PlaceHeldQuestItem();
+	void EatSandwich();
+	void ToggleHouseFridge();
+	void OpenHouseFrontDoor();
+	void StartHouseEnding();
 
 	UPROPERTY()
 	TObjectPtr<ANWSStoryPawn> StoryPawn;
@@ -118,12 +160,6 @@ private:
 	TObjectPtr<UAudioComponent> PantAudio;
 
 	UPROPERTY()
-	TObjectPtr<USoundBase> VoiceSound;
-
-	UPROPERTY()
-	TObjectPtr<UAudioComponent> VoiceAudio;
-
-	UPROPERTY()
 	TObjectPtr<USoundBase> HouseThemeSound;
 
 	UPROPERTY()
@@ -146,6 +182,36 @@ private:
 
 	UPROPERTY()
 	TArray<TObjectPtr<UMaterialInstanceDynamic>> MirrorMaterials;
+
+	UPROPERTY()
+	TArray<TObjectPtr<AActor>> TextbookActors;
+
+	UPROPERTY()
+	TObjectPtr<AActor> BackpackActor;
+
+	UPROPERTY()
+	TObjectPtr<AActor> BoardActor;
+
+	UPROPERTY()
+	TObjectPtr<AActor> QuestKnifeActor;
+
+	UPROPERTY()
+	TObjectPtr<AActor> BreadActor;
+
+	UPROPERTY()
+	TObjectPtr<AActor> ButterActor;
+
+	UPROPERTY()
+	TObjectPtr<AActor> SandwichActor;
+
+	UPROPERTY()
+	TObjectPtr<AActor> FridgeDoorActor;
+
+	UPROPERTY()
+	TObjectPtr<AActor> FridgeHandleActor;
+
+	UPROPERTY()
+	TObjectPtr<AActor> FrontDoorActor;
 
 	TSharedPtr<SNWSStoryHud> StoryHudWidget;
 	TSharedPtr<SNWSStoryPause> PauseMenuWidget;
@@ -177,7 +243,6 @@ private:
 	bool bHouseChargingThrow = false;
 	bool bDevAutoHouse = false;
 	bool bDevHouseStartedWalk = false;
-	bool bHouseVoiceStarted = false;
 	bool bHouseThemeStarted = false;
 	int32 AimedHouseIndex = INDEX_NONE;
 	int32 DevHouseStop = 0;
@@ -194,4 +259,30 @@ private:
 	float MouseSensitivityScale = 1.f;
 	float StoryMasterVolume = 0.9f;
 	float StoryFieldOfView = 86.f;
+
+	// School-morning quest state.
+	EHouseQuestItem HeldQuestItem = EHouseQuestItem::None;
+	EHouseInteractKind AimedHouseInteract = EHouseInteractKind::None;
+	int32 QuestStage = 0; // 0 = backpack, 1 = breakfast, 2 = leave the house
+	bool bBook1Placed = false;
+	bool bBook2Placed = false;
+	bool bBook3Placed = false;
+	bool bBoardPlaced = false;
+	bool bKnifePlaced = false;
+	bool bBreadPlaced = false;
+	bool bButterPlaced = false;
+	bool bSandwichMade = false;
+	bool bSandwichEaten = false;
+	bool bKnifeVisionActive = false;
+	bool bKnifeVisionSeen = false;
+	float KnifeVisionTime = 0.f;
+	float KnifeVisionEndTime = -1.f;
+	float HouseVisionDarkness = 0.f;
+	bool bFridgeOpen = false;
+	float FridgeOpenAlpha = 0.f;
+	bool bFrontDoorOpen = false;
+	float FrontDoorOpenAlpha = 0.f;
+	float SandwichCraftProgress = 0.f;
+	bool bHouseEndingShown = false;
+	float HouseEndingStartedAt = 0.f;
 };

@@ -45,7 +45,18 @@ namespace
 	const float HouseWakeDuration = 10.45f;
 	const float HouseWakeFadeTime = 1.35f;
 	const float HousePickupDistance = 290.f;
-	const float StoryVoiceStartTime = 0.95f;
+	const float HousePrepSurfaceZ = 99.9f;
+	const FVector HousePrepCenter(338.f, 780.f, 109.f);
+	const FVector HousePrepExtent(58.f, 38.f, 12.f);
+	const FVector HouseBackpackCenter(260.f, 165.f, 23.f);
+	const FVector HouseFridgeHinge(70.f, 459.f, 100.f);
+	const FVector HouseFridgeClosedCenter(70.f, 495.f, 100.f);
+	const FVector HouseFridgeHandleHinge(70.f, 459.f, 128.f);
+	const FVector HouseFridgeHandleClosedCenter(73.5f, 521.f, 128.f);
+	const FVector HouseFrontDoorHinge(652.f, -7.f, 114.f);
+	const FVector HouseFrontDoorClosedCenter(720.f, -7.f, 114.f);
+	const float HouseFridgeBoxXRotation = -100.f;
+	const float HouseFrontDoorAngle = -100.f;
 
 	struct FHouseKit
 	{
@@ -146,6 +157,7 @@ namespace
 		UMaterialInterface* FruitGreen = nullptr;
 		UMaterialInterface* Bread = nullptr;
 		UMaterialInterface* Screen = nullptr;
+		UMaterialInterface* Butter = nullptr;
 		UMaterialInterface* MirrorBase = nullptr;
 	};
 
@@ -157,6 +169,20 @@ namespace
 		TArray<TObjectPtr<AStaticMeshActor>>* MirrorPlanes = nullptr;
 		TArray<FVector>* MirrorCenters = nullptr;
 		TArray<FVector>* MirrorNormals = nullptr;
+	};
+
+	struct FHouseQuestSetup
+	{
+		TArray<AStaticMeshActor*> Textbooks;
+		AStaticMeshActor* Backpack = nullptr;
+		AStaticMeshActor* Board = nullptr;
+		AStaticMeshActor* Knife = nullptr;
+		AStaticMeshActor* Bread = nullptr;
+		AStaticMeshActor* Butter = nullptr;
+		AStaticMeshActor* Sandwich = nullptr;
+		AStaticMeshActor* FridgeDoor = nullptr;
+		AStaticMeshActor* FridgeHandle = nullptr;
+		AStaticMeshActor* FrontDoor = nullptr;
 	};
 
 	void WallX(FHouseKit& K, float Y, float X0, float X1, float Thickness, float Height,
@@ -404,10 +430,8 @@ namespace
 		// White ceiling rose and wall trim accents.
 		K.Box(800.f, 575.f, 269.5f, 1400.f, 1000.f, 1.f, M.White, false, false);
 
-		// Front door, opened inwards against the hall wall, with a brass handle.
-		K.Box(582.f, 7.5f, 108.f, 133.f, 8.f, 210.f, M.Walnut, false, true);
-		K.Box(582.f, 12.f, 150.f, 92.f, 1.2f, 70.f, M.Birch, false, false);
-		K.Box(620.f, 14.f, 108.f, 4.f, 4.f, 18.f, M.Gold, false, false);
+		// The front door leaf itself is created by BuildSchoolQuestProps so it can
+		// stay closed and be opened from the quest. Keep the white frame here.
 		K.Box(644.f, 1.5f, 115.f, 9.f, 5.f, 232.f, M.White, false, false);
 		K.Box(796.f, 1.5f, 115.f, 9.f, 5.f, 232.f, M.White, false, false);
 		K.Box(720.f, 1.5f, 231.f, 161.f, 5.f, 9.f, M.White, false, false);
@@ -523,10 +547,6 @@ namespace
 		CY(448.f, 46.f, 106.f, 10.f, 11.f, M.Peach, false, true);
 		BA(448.f, 46.f, 103.f, 4.f, 4.f, 4.f, M.Bulb);
 		// Books, a notebook and a mug are all small enough to pick up.
-		Pick(B(286.f, 75.f, 78.2f, 28.f, 20.f, 4.f, M.BookRed, false, true, FRotator(0.f, 12.f, 0.f)));
-		Pick(B(286.f, 75.f, 82.4f, 27.f, 20.f, 4.f, M.BookBlue, false, true, FRotator(0.f, 6.f, 0.f)));
-		Pick(B(286.f, 75.f, 86.4f, 25.f, 19.f, 3.5f, M.BookRed, false, true, FRotator(0.f, -4.f, 0.f)));
-		Pick(B(242.f, 84.f, 77.8f, 22.f, 30.f, 3.f, M.BookBlue, false, true, FRotator(0.f, -9.f, 0.f)));
 		Pick(CY(434.f, 78.f, 82.4f, 5.5f, 11.f, M.Ceramic, false, true));
 
 		// Ceiling fixture and warm practical lights.
@@ -774,13 +794,7 @@ namespace
 		{ return K.Ball(x, y, z, rx, ry, rz, mat, col, sh); };
 		auto Pick = [&](AStaticMeshActor* A) { if (A) { C.Pickables->Add(A); } return A; };
 
-		// Refrigerator.
-		B(41.f, 495.f, 100.f, 74.f, 82.f, 200.f, M.Steel);
-		B(79.f, 495.f, 146.f, 1.5f, 74.f, 104.f, M.Steel, false, false);
-		B(79.f, 495.f, 55.f, 1.5f, 74.f, 70.f, M.Steel, false, false);
-		B(80.f, 534.f, 146.f, 3.f, 4.f, 54.f, M.DarkMetal, false, false);
-		B(80.f, 534.f, 60.f, 3.f, 4.f, 34.f, M.DarkMetal, false, false);
-		B(78.f, 480.f, 176.f, 1.f, 30.f, 2.f, M.Glass, false, false);
+		// Refrigerator body and its hinged door are built by BuildSchoolQuestProps.
 
 		// West wall run of lower cabinets and drawers.
 		B(35.f, 797.f, 44.f, 68.f, 494.f, 88.f, M.Sage);
@@ -855,16 +869,7 @@ namespace
 			CY(X, 872.f, 6.f, 16.f, 3.f, M.DarkMetal);
 			CY(X, 872.f, 24.f, 13.f, 2.f, M.DarkMetal);
 		}
-		// Bowl of fruit, bread board, mug and a few loose things to throw.
-		CY(310.f, 756.f, 103.f, 27.f, 8.f, M.Ceramic, false, true);
-		Pick(BA(298.f, 750.f, 112.f, 8.f, 8.f, 8.f, M.FruitOrange, false, true));
-		Pick(BA(319.f, 752.f, 112.f, 8.f, 8.f, 8.f, M.FruitGreen, false, true));
-		Pick(BA(308.f, 765.f, 113.f, 8.f, 8.f, 8.f, M.FruitOrange, false, true));
-		Pick(BA(323.f, 763.f, 113.f, 7.5f, 7.5f, 7.5f, M.FruitGreen, false, true));
-		B(385.f, 756.f, 100.f, 38.f, 26.f, 2.f, M.Birch, false, false);
-		Pick(BA(385.f, 756.f, 108.f, 17.f, 11.f, 8.f, M.Bread, false, true));
-		Pick(CY(255.f, 762.f, 106.f, 5.5f, 11.f, M.Ceramic, false, true));
-		Pick(CY(376.f, 798.f, 104.f, 4.f, 11.f, M.Glass, false, true));
+		// The island top is kept clear: the breakfast quest sets up its preparation station here.
 
 		// Pendant lamps above the island.
 		for (float X : {265.f, 335.f, 405.f})
@@ -1273,6 +1278,95 @@ namespace
 		}
 		AddPointLight(K.World, FVector(420.f, 1370.f, 226.f), FLinearColor(1.f, 0.80f, 0.58f), 180.f, 650.f);
 	}
+
+	FHouseQuestSetup BuildSchoolQuestProps(FHouseBuildContext& C)
+	{
+		FHouseQuestSetup Q;
+		FHouseKit& K = C.K;
+		FHouseMats& M = C.M;
+		auto B = [&](float x, float y, float z, float sx, float sy, float sz, UMaterialInterface* mat,
+			bool col = true, bool sh = true, FRotator rot = FRotator::ZeroRotator)
+		{ return K.Box(x, y, z, sx, sy, sz, mat, col, sh, rot); };
+		auto CY = [&](float x, float y, float z, float r, float h, UMaterialInterface* mat,
+			bool col = false, bool sh = false, FRotator rot = FRotator::ZeroRotator)
+		{ return K.Cyl(x, y, z, r, h, mat, col, sh, rot); };
+		auto Pick = [&](AStaticMeshActor* A) { if (A) { C.Pickables->Add(A); } return A; };
+
+		// ---------------- Working refrigerator: open shell + hinged door ----------------
+		// The front is open so the lit interior becomes visible when the door swings out.
+		B(4.f, 495.f, 100.f, 8.f, 82.f, 200.f, M.Steel);
+		B(38.f, 495.f, 198.f, 60.f, 82.f, 5.f, M.Steel);
+		B(38.f, 495.f, 4.f, 60.f, 82.f, 6.f, M.Steel);
+		B(38.f, 457.f, 100.f, 60.f, 5.f, 192.f, M.Steel);
+		B(38.f, 533.f, 100.f, 60.f, 5.f, 192.f, M.Steel);
+		B(38.f, 495.f, 80.f, 56.f, 68.f, 3.f, M.Ceramic, false, false);
+		B(38.f, 495.f, 130.f, 56.f, 68.f, 3.f, M.Ceramic, false, false);
+		// A few groceries make the interior feel lived-in; only the butter is required.
+		B(28.f, 490.f, 94.f, 15.f, 13.f, 25.f, M.Linen, false, false);
+		B(28.f, 490.f, 107.f, 15.5f, 13.5f, 3.f, M.BookBlue, false, false);
+		CY(52.f, 508.f, 93.f, 5.f, 20.f, M.Rose, false, false);
+		CY(50.f, 478.f, 91.f, 3.2f, 16.f, M.Glass, false, false);
+		B(25.f, 510.f, 90.f, 12.f, 12.f, 16.f, M.FruitGreen, false, false);
+		B(55.f, 480.f, 138.f, 14.f, 12.f, 9.f, M.Peach, false, false);
+		// Butter sits on the upper shelf, visible only with the door open.
+		UMaterialInterface* ButterMat = M.Butter ? M.Butter : M.Peach;
+		Q.Butter = Pick(B(40.f, 490.f, 135.2f, 16.f, 9.f, 7.5f, ButterMat, false, true,
+			FRotator(0.f, 7.f, 0.f)));
+		if (Q.Butter) { Q.Butter->SetActorHiddenInGame(true); }
+		Q.FridgeDoor = B(HouseFridgeClosedCenter.X, HouseFridgeClosedCenter.Y, HouseFridgeClosedCenter.Z,
+			4.f, 72.f, 192.f, M.Steel, true, true);
+		Q.FridgeHandle = B(73.5f, 521.f, 128.f, 2.5f, 3.f, 44.f, M.DarkMetal, false, false);
+
+		// ---------------- Backpack next to the bed ----------------
+		Q.Backpack = B(HouseBackpackCenter.X, HouseBackpackCenter.Y, HouseBackpackCenter.Z,
+			34.f, 24.f, 42.f, M.Denim, false, true);
+		B(260.f, 164.f, 44.5f, 36.f, 26.f, 4.5f, M.Leather, false, true);
+		B(278.f, 165.f, 20.f, 4.f, 20.f, 20.f, M.Leather, false, true);
+		B(281.f, 165.f, 30.f, 1.2f, 14.f, 1.2f, M.Gold, false, false);
+		for (float X : {256.f, 264.f})
+		{
+			B(X, 152.f, 25.f, 2.5f, 1.5f, 34.f, M.Leather, false, false);
+		}
+
+		// ---------------- Three required textbooks, on the desk ----------------
+		auto Textbook = [&](float x, float y, UMaterialInterface* mat, float yaw) -> AStaticMeshActor*
+		{
+			AStaticMeshActor* Book = B(x, y, 78.3f, 30.f, 22.f, 4.6f, mat, false, true, FRotator(0.f, yaw, 0.f));
+			if (Book) { C.Pickables->Add(Book); }
+			return Book;
+		};
+		// Left of the monitor: two books side by side; one on the right for easy spotting.
+		Q.Textbooks.Add(Textbook(282.f, 58.f, M.BookBlue, 7.f));
+		Q.Textbooks.Add(Textbook(283.f, 82.f, M.BookRed, -4.f));
+		Q.Textbooks.Add(Textbook(427.f, 58.f, M.Leather, 4.f));
+
+		// ---------------- Breakfast items around the kitchen ----------------
+		// Cutting board: on the west worktop above the drawers.
+		Q.Board = Pick(B(36.f, 885.f, 99.3f, 42.f, 27.f, 2.6f, M.Birch, false, true,
+			FRotator(0.f, 3.f, 0.f)));
+		// Bread loaf on the back counter, next to the sink.
+		Q.Bread = Pick(K.Ball(262.f, 1102.f, 106.5f, 16.f, 10.5f, 8.5f, M.Bread, false, true));
+		// Kitchen knife on the right-hand counter, near the stove.
+		UStaticMesh* KnifeMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/NWS/Characters/Sarmat/SM_KitchenKnife.SM_KitchenKnife"));
+		if (KnifeMesh)
+		{
+			Q.Knife = K.Make(KnifeMesh, nullptr, FVector(730.f, 1092.f, 99.8f), FVector(1.f, 1.f, 1.f),
+				FRotator(0.f, 25.f, 90.f), false, true);
+			if (Q.Knife) { C.Pickables->Add(Q.Knife); }
+		}
+
+		// ---------------- Preparation place on the island ----------------
+		// A thin sage cutting mat marks the spot where every ingredient belongs.
+		B(338.f, 780.f, 99.5f, 96.f, 56.f, 0.8f, M.Sage, false, false);
+		// Sandwich (appears only after the hold-F preparation is complete).
+		Q.Sandwich = Pick(K.Ball(338.f, 782.f, HousePrepSurfaceZ + 8.4f, 13.f, 18.f, 8.f, M.Bread, false, true));
+		if (Q.Sandwich) { Q.Sandwich->SetActorHiddenInGame(true); }
+
+		// ---------------- Closed front door (opened only after breakfast) ----------------
+		Q.FrontDoor = B(HouseFrontDoorClosedCenter.X, HouseFrontDoorClosedCenter.Y, HouseFrontDoorClosedCenter.Z,
+			136.f, 8.f, 228.f, M.Walnut, true, true);
+		return Q;
+	}
 }
 
 void ANWSStoryPlayerController::BuildHouseWorld()
@@ -1339,6 +1433,7 @@ void ANWSStoryPlayerController::BuildHouseWorld()
 	C.M.FruitGreen = LoadStoryMat(TEXT("M_StoryFruitGreen"));
 	C.M.Bread = LoadStoryMat(TEXT("M_StoryBread"));
 	C.M.Screen = LoadStoryMat(TEXT("M_StoryScreen"));
+	C.M.Butter = LoadStoryMat(TEXT("M_StoryButter"));
 	C.M.MirrorBase = LoadStoryMat(TEXT("M_StoryMirror"));
 
 	if (!C.M.Plaster || !C.M.Oak || !C.M.Walnut)
@@ -1356,6 +1451,18 @@ void ANWSStoryPlayerController::BuildHouseWorld()
 	FurnishKitchen(C);
 	FurnishLivingDining(C);
 	BuildExteriorAndBackyard(C);
+	FHouseQuestSetup Quest = BuildSchoolQuestProps(C);
+	TextbookActors.Reset();
+	for (AStaticMeshActor* Book : Quest.Textbooks) { if (Book) { TextbookActors.Add(Book); } }
+	BackpackActor = Quest.Backpack;
+	BoardActor = Quest.Board;
+	QuestKnifeActor = Quest.Knife;
+	BreadActor = Quest.Bread;
+	ButterActor = Quest.Butter;
+	SandwichActor = Quest.Sandwich;
+	FridgeDoorActor = Quest.FridgeDoor;
+	FridgeHandleActor = Quest.FridgeHandle;
+	FrontDoorActor = Quest.FrontDoor;
 
 	HousePickables.RemoveAll([](const TObjectPtr<AActor>& A) { return A == nullptr; });
 	SetupHouseMirrors();
@@ -1369,12 +1476,29 @@ void ANWSStoryPlayerController::BeginHouseScene()
 	HouseTime = 0.f;
 	bHouseWakeFinished = false;
 	bHousePantStarted = false;
-	bHouseVoiceStarted = false;
 	bHouseThemeStarted = false;
 	bHouseChargingThrow = false;
 	HouseThrowCharge = 0.f;
 	AimedHouseIndex = INDEX_NONE;
+	AimedHouseInteract = EHouseInteractKind::None;
 	HeldHouseObject = nullptr;
+	HeldQuestItem = EHouseQuestItem::None;
+	QuestStage = 0;
+	bBook1Placed = bBook2Placed = bBook3Placed = false;
+	bBoardPlaced = bKnifePlaced = bBreadPlaced = bButterPlaced = false;
+	bSandwichMade = bSandwichEaten = false;
+	bKnifeVisionActive = false;
+	bKnifeVisionSeen = false;
+	KnifeVisionTime = 0.f;
+	KnifeVisionEndTime = -1.f;
+	HouseVisionDarkness = 0.f;
+	bFridgeOpen = false;
+	FridgeOpenAlpha = 0.f;
+	bFrontDoorOpen = false;
+	FrontDoorOpenAlpha = 0.f;
+	SandwichCraftProgress = 0.f;
+	bHouseEndingShown = false;
+	HouseEndingStartedAt = 0.f;
 	bShowMouseCursor = false;
 	FInputModeGameOnly InputMode;
 	SetInputMode(InputMode);
@@ -1501,96 +1625,301 @@ void ANWSStoryPlayerController::UpdateHouseWakeCamera(float Time)
 	StoryPawn->SetWakeView(true, Loc, Rot);
 }
 
+EHouseQuestItem ANWSStoryPlayerController::GetHouseQuestKind(AActor* Actor) const
+{
+	if (!Actor) { return EHouseQuestItem::None; }
+	for (int32 i = 0; i < TextbookActors.Num() && i < 3; ++i)
+	{
+		if (TextbookActors[i] == Actor) { return static_cast<EHouseQuestItem>(static_cast<uint8>(EHouseQuestItem::Algebra) + i); }
+	}
+	if (Actor == BoardActor) { return EHouseQuestItem::Board; }
+	if (Actor == QuestKnifeActor) { return EHouseQuestItem::Knife; }
+	if (Actor == BreadActor) { return EHouseQuestItem::Bread; }
+	if (Actor == ButterActor) { return EHouseQuestItem::Butter; }
+	if (Actor == SandwichActor) { return EHouseQuestItem::Sandwich; }
+	return EHouseQuestItem::None;
+}
+
+bool ANWSStoryPlayerController::IsIngredientPlaced(EHouseQuestItem Kind) const
+{
+	switch (Kind)
+	{
+	case EHouseQuestItem::Board: return bBoardPlaced;
+	case EHouseQuestItem::Knife: return bKnifePlaced;
+	case EHouseQuestItem::Bread: return bBreadPlaced;
+	case EHouseQuestItem::Butter: return bButterPlaced;
+	default: return false;
+	}
+}
+
 void ANWSStoryPlayerController::UpdateHouseHudSnapshot()
 {
 	FStoryHudSnapshot Next;
 	Next.bHouseMode = true;
-	Next.SubtitleText = FString();
-	Next.SubtitleAlpha = 0.f;
-	if (!bHouseWakeFinished)
-	{
-		const float SpeechStart = StoryVoiceStartTime + 1.30f;
-		const float SpeechEnd = StoryVoiceStartTime + 3.55f;
-		if (HouseTime >= SpeechStart - 0.16f && HouseTime <= SpeechEnd + 0.22f)
-		{
-			const float In = FMath::Clamp((HouseTime - (SpeechStart - 0.16f)) / 0.16f, 0.f, 1.f);
-			const float Out = FMath::Clamp(((SpeechEnd + 0.22f) - HouseTime) / 0.22f, 0.f, 1.f);
-			Next.SubtitleText = FString(TEXT("Каждый день одно и то же."));
-			Next.SubtitleAlpha = FMath::Min(In, Out);
-		}
-	}
 	const float FadeT = FMath::Clamp(HouseTime / HouseWakeFadeTime, 0.f, 1.f);
 	Next.FadeAlpha = bHouseWakeFinished ? 0.f : 1.f - FadeT * FadeT * (3.f - 2.f * FadeT);
-	Next.CrosshairAlpha = bHouseWakeFinished ? 1.f : 0.f;
+
+	if (bHouseEndingShown)
+	{
+		Next.bEnding = true;
+		Next.EndingAlpha = FMath::Clamp((HouseTime - HouseEndingStartedAt) / 0.95f, 0.f, 1.f);
+		Next.CrosshairAlpha = 0.f;
+		Next.FadeAlpha = 0.f;
+		AimedHouseIndex = INDEX_NONE;
+		AimedHouseInteract = EHouseInteractKind::None;
+		HudSnapshot = Next;
+		return;
+	}
+
+	const bool bVisionDim = bKnifeVisionActive || HouseVisionDarkness > 0.001f;
+	Next.CrosshairAlpha = (bHouseWakeFinished && !bVisionDim) ? 1.f : 0.f;
+	if (bHouseWakeFinished)
+	{
+		Next.FadeAlpha = FMath::Max(Next.FadeAlpha, HouseVisionDarkness);
+	}
 	Next.bCarryingItem = HeldHouseObject != nullptr;
 	Next.bChargingThrow = bHouseChargingThrow;
 	Next.ThrowCharge = HouseThrowCharge;
 	AimedHouseIndex = INDEX_NONE;
+	AimedHouseInteract = EHouseInteractKind::None;
 
-	if (bHouseWakeFinished && !HeldHouseObject && StoryPawn)
+	const int32 BooksDone = (bBook1Placed ? 1 : 0) + (bBook2Placed ? 1 : 0) + (bBook3Placed ? 1 : 0);
+	const int32 ItemsDone = (bBoardPlaced ? 1 : 0) + (bKnifePlaced ? 1 : 0)
+		+ (bBreadPlaced ? 1 : 0) + (bButterPlaced ? 1 : 0);
+
+	if (bHouseWakeFinished)
+	{
+		Next.ObjectiveAlpha = FMath::Clamp((HouseTime - HouseWakeDuration) / 0.70f, 0.f, 1.f);
+		Next.ObjectiveMain = FString(TEXT("СОБРАТЬСЯ В ШКОЛУ"));
+		Next.ObjectiveItems.Add(FString(TEXT("собрать портфель")));
+		Next.ObjectiveItems.Add(FString(TEXT("поесть")));
+		Next.ObjectiveItems.Add(FString(TEXT("выйти на улицу")));
+		Next.ObjectiveCurrent = QuestStage;
+		if (QuestStage == 0)
+		{
+			if (HeldQuestItem == EHouseQuestItem::Algebra || HeldQuestItem == EHouseQuestItem::Literature
+				|| HeldQuestItem == EHouseQuestItem::History)
+			{
+				Next.ObjectiveDetail = FString(TEXT("Положи учебник в портфель возле кровати"));
+			}
+			else
+			{
+				Next.ObjectiveDetail = FString::Printf(TEXT("Учебники — на столе. Портфель — возле кровати. Собрано: %d / 3"), BooksDone);
+			}
+		}
+		else if (QuestStage == 1)
+		{
+			if (HeldQuestItem == EHouseQuestItem::Sandwich)
+			{
+				Next.ObjectiveDetail = FString(TEXT("ЛКМ — съесть бутерброд"));
+			}
+			else if (bSandwichMade)
+			{
+				Next.ObjectiveDetail = FString(TEXT("Возьми бутерброд со стола"));
+			}
+			else if (HeldQuestItem == EHouseQuestItem::Knife && !HeldHouseObject && bKnifeVisionSeen)
+			{
+				Next.ObjectiveDetail = FString(TEXT("Отнеси нож к столу"));
+			}
+			else if (ItemsDone >= 4)
+			{
+				Next.ObjectiveDetail = FString(TEXT("Зажми F у стола — приготовь бутерброд"));
+			}
+			else
+			{
+				Next.ObjectiveDetail = FString::Printf(TEXT("На столе: %d / 4  ·  доска, нож, хлеб, масло"), ItemsDone);
+			}
+		}
+		else if (QuestStage == 2)
+		{
+			Next.ObjectiveDetail = bFrontDoorOpen
+				? FString(TEXT("Выйди из дома"))
+				: FString(TEXT("Открой входную дверь и выйди из дома"));
+		}
+	}
+
+	if (bHouseWakeFinished && !bKnifeVisionActive && StoryPawn)
 	{
 		FVector CamLoc;
 		FRotator CamRot;
 		GetPlayerViewPoint(CamLoc, CamRot);
 		const FVector Forward = CamRot.Vector();
-		float BestDot = 0.f;
-		for (int32 i = 0; i < HousePickables.Num(); ++i)
+
+		auto ProjectHudBox = [&](const FBox& Box)
 		{
-			AActor* A = HousePickables[i];
-			if (!A) { continue; }
-			UStaticMeshComponent* C = Cast<UStaticMeshComponent>(A->GetComponentByClass(UStaticMeshComponent::StaticClass()));
-			if (!C) { continue; }
-			if (C->IsSimulatingPhysics() && C->GetPhysicsLinearVelocity().Size() > 80.f) { continue; }
-			const FBox Box = A->GetComponentsBoundingBox(true);
-			const FVector Center = Box.GetCenter();
-			const FVector To = Center - CamLoc;
-			const float Dist = To.Size();
-			if (Dist > 290.f || Dist < 1.f) { continue; }
-			const float Dot = FVector::DotProduct(Forward, To / Dist);
-			if (Dot > 0.958f && Dot > BestDot)
-			{
-				BestDot = Dot;
-				AimedHouseIndex = i;
-			}
-		}
-		if (AimedHouseIndex != INDEX_NONE && HousePickables.IsValidIndex(AimedHouseIndex))
-		{
-			AActor* A = HousePickables[AimedHouseIndex];
-			const FBox Box = A->GetComponentsBoundingBox(true);
 			const FVector Extent = Box.GetExtent();
 			const FVector BoxCenter = Box.GetCenter();
 			int32 VX = 0, VY = 0;
 			GetViewportSize(VX, VY);
-			if (VX > 0 && VY > 0)
+			if (VX <= 0 || VY <= 0) { return; }
+			FVector2D Min(1e9, 1e9), Max(-1e9, -1e9);
+			bool bAny = false;
+			for (int32 i = 0; i < 8; ++i)
 			{
-				FVector2D Min(1e9, 1e9), Max(-1e9, -1e9);
-				bool bAny = false;
-				for (int32 i = 0; i < 8; ++i)
+				const FVector P = BoxCenter + Extent * FVector((i & 1) ? 1.f : -1.f, (i & 2) ? 1.f : -1.f, (i & 4) ? 1.f : -1.f);
+				FVector2D Screen;
+				if (ProjectWorldLocationToScreen(P, Screen, true))
 				{
-					const FVector P = BoxCenter + Extent * FVector((i & 1) ? 1.f : -1.f, (i & 2) ? 1.f : -1.f, (i & 4) ? 1.f : -1.f);
-					FVector2D Screen;
-					if (ProjectWorldLocationToScreen(P, Screen, true))
-					{
-						Min = FVector2D::Min(Min, Screen);
-						Max = FVector2D::Max(Max, Screen);
-						bAny = true;
-					}
-				}
-				FVector2D KeyScreen;
-				if (ProjectWorldLocationToScreen(BoxCenter, KeyScreen, true))
-				{
-					Next.KeyPos = FVector2D(KeyScreen.X / VX, KeyScreen.Y / VY);
-				}
-				else
-				{
-					Next.KeyPos = FVector2D((Min.X + Max.X) / (2.f * VX), (Min.Y + Max.Y) / (2.f * VY));
-				}
-				if (bAny)
-				{
-					Next.bHasTarget = true;
-					Next.TargetBox = FBox2D(FVector2D(Min.X / VX, Min.Y / VY), FVector2D(Max.X / VX, Max.Y / VY));
+					Min = FVector2D::Min(Min, Screen);
+					Max = FVector2D::Max(Max, Screen);
+					bAny = true;
 				}
 			}
+			FVector2D KeyScreen;
+			if (ProjectWorldLocationToScreen(BoxCenter, KeyScreen, true))
+			{
+				Next.KeyPos = FVector2D(KeyScreen.X / VX, KeyScreen.Y / VY);
+			}
+			else if (bAny)
+			{
+				Next.KeyPos = FVector2D((Min.X + Max.X) / (2.f * VX), (Min.Y + Max.Y) / (2.f * VY));
+			}
+			if (bAny)
+			{
+				Next.bHasTarget = true;
+				Next.TargetBox = FBox2D(FVector2D(Min.X / VX, Min.Y / VY), FVector2D(Max.X / VX, Max.Y / VY));
+			}
+		};
+		auto HitBox = [&](const FVector& Center, const FVector& Extent, float MaxDist, float MinDot) -> bool
+		{
+			const FVector To = Center - CamLoc;
+			const float Dist = To.Size();
+			if (Dist < 1.f || Dist > MaxDist) { return false; }
+			return FVector::DotProduct(Forward, To / Dist) >= MinDot;
+		};
+		auto TryActorBox = [&](AActor* A, float MaxDist, float MinDot) -> bool
+		{
+			if (!A) { return false; }
+			const FBox Box = A->GetComponentsBoundingBox(true);
+			if (!HitBox(Box.GetCenter(), Box.GetExtent(), MaxDist, MinDot)) { return false; }
+			ProjectHudBox(Box);
+			return true;
+		};
+		auto TryFixedBox = [&](const FVector& Center, const FVector& Extent, float MaxDist, float MinDot) -> bool
+		{
+			if (!HitBox(Center, Extent, MaxDist, MinDot)) { return false; }
+			ProjectHudBox(FBox(Center - Extent, Center + Extent));
+			return true;
+		};
+
+		const bool bHeldBook = HeldQuestItem == EHouseQuestItem::Algebra || HeldQuestItem == EHouseQuestItem::Literature
+			|| HeldQuestItem == EHouseQuestItem::History;
+		const bool bHeldIngredient = HeldQuestItem == EHouseQuestItem::Board || HeldQuestItem == EHouseQuestItem::Knife
+			|| HeldQuestItem == EHouseQuestItem::Bread || HeldQuestItem == EHouseQuestItem::Butter;
+
+		if (bHeldBook)
+		{
+			if (TryActorBox(BackpackActor, 330.f, 0.90f))
+			{
+				AimedHouseInteract = EHouseInteractKind::Backpack;
+				Next.TargetVerb = FString(TEXT("ПОЛОЖИТЬ УЧЕБНИК В ПОРТФЕЛЬ"));
+			}
+		}
+		else if (bHeldIngredient)
+		{
+			if (TryFixedBox(HousePrepCenter, HousePrepExtent, 330.f, 0.88f))
+			{
+				AimedHouseInteract = EHouseInteractKind::PrepStation;
+				Next.TargetVerb = FString(TEXT("ПОЛОЖИТЬ НА СТОЛ"));
+			}
+		}
+		else if (HeldQuestItem == EHouseQuestItem::Sandwich)
+		{
+			// LMB is handled in TickHouse; the objective detail shows the prompt.
+		}
+		else if (!HeldHouseObject)
+		{
+			float BestDot = 0.f;
+			int32 Best = INDEX_NONE;
+			for (int32 i = 0; i < HousePickables.Num(); ++i)
+			{
+				AActor* A = HousePickables[i];
+				if (!A || A->IsHidden()) { continue; }
+				const EHouseQuestItem Kind = GetHouseQuestKind(A);
+				bool bAllow = true;
+				if (Kind == EHouseQuestItem::Algebra || Kind == EHouseQuestItem::Literature || Kind == EHouseQuestItem::History)
+				{
+					const bool bDone = Kind == EHouseQuestItem::Algebra ? bBook1Placed
+						: (Kind == EHouseQuestItem::Literature ? bBook2Placed : bBook3Placed);
+					bAllow = QuestStage == 0 && !bDone;
+				}
+				else if (Kind == EHouseQuestItem::Board || Kind == EHouseQuestItem::Knife
+					|| Kind == EHouseQuestItem::Bread || Kind == EHouseQuestItem::Butter)
+				{
+					bAllow = QuestStage == 1 && !IsIngredientPlaced(Kind);
+					if (Kind == EHouseQuestItem::Butter && !bFridgeOpen) { bAllow = false; }
+				}
+				else if (Kind == EHouseQuestItem::Sandwich)
+				{
+					bAllow = QuestStage == 1 && bSandwichMade && !bSandwichEaten;
+				}
+				if (!bAllow) { continue; }
+				UStaticMeshComponent* C = Cast<UStaticMeshComponent>(A->GetComponentByClass(UStaticMeshComponent::StaticClass()));
+				if (!C) { continue; }
+				if (C->IsSimulatingPhysics() && C->GetPhysicsLinearVelocity().Size() > 80.f) { continue; }
+				const FBox Box = A->GetComponentsBoundingBox(true);
+				const FVector Center = Box.GetCenter();
+				const FVector To = Center - CamLoc;
+				const float Dist = To.Size();
+				if (Dist > HousePickupDistance || Dist < 1.f) { continue; }
+				const float Dot = FVector::DotProduct(Forward, To / Dist);
+				if (Dot > 0.958f && Dot > BestDot)
+				{
+					BestDot = Dot;
+					Best = i;
+				}
+			}
+			if (Best != INDEX_NONE)
+			{
+				AActor* A = HousePickables[Best];
+				AimedHouseIndex = Best;
+				AimedHouseInteract = EHouseInteractKind::Pickable;
+				switch (GetHouseQuestKind(A))
+				{
+				case EHouseQuestItem::Algebra:
+				case EHouseQuestItem::Literature:
+				case EHouseQuestItem::History: Next.TargetVerb = FString(TEXT("ВЗЯТЬ УЧЕБНИК")); break;
+				case EHouseQuestItem::Board: Next.TargetVerb = FString(TEXT("ВЗЯТЬ РАЗДЕЛОЧНУЮ ДОСКУ")); break;
+				case EHouseQuestItem::Knife: Next.TargetVerb = FString(TEXT("ВЗЯТЬ НОЖ")); break;
+				case EHouseQuestItem::Bread: Next.TargetVerb = FString(TEXT("ВЗЯТЬ ХЛЕБ")); break;
+				case EHouseQuestItem::Butter: Next.TargetVerb = FString(TEXT("ВЗЯТЬ МАСЛО")); break;
+				case EHouseQuestItem::Sandwich: Next.TargetVerb = FString(TEXT("ВЗЯТЬ БУТЕРБРОД")); break;
+				default: Next.TargetVerb = FString(TEXT("ПОДНЯТЬ")); break;
+				}
+				ProjectHudBox(A->GetComponentsBoundingBox(true));
+			}
+			else if (QuestStage == 1)
+			{
+				if (!bSandwichMade && ItemsDone >= 4
+					&& TryFixedBox(HousePrepCenter, HousePrepExtent, 330.f, 0.88f))
+				{
+					AimedHouseInteract = EHouseInteractKind::PrepStation;
+					Next.TargetVerb = FString(TEXT("ЗАЖМИ F — ГОТОВИТЬ БУТЕРБРОД"));
+				}
+				else if (TryFixedBox(FVector(70.f, 495.f, 108.f), FVector(30.f, 46.f, 106.f), 300.f, 0.90f))
+				{
+					AimedHouseInteract = EHouseInteractKind::Fridge;
+					Next.TargetVerb = bFridgeOpen
+						? FString(TEXT("ЗАКРЫТЬ ХОЛОДИЛЬНИК"))
+						: FString(TEXT("ОТКРЫТЬ ХОЛОДИЛЬНИК"));
+				}
+			}
+			if (AimedHouseInteract == EHouseInteractKind::None && QuestStage == 2 && !bFrontDoorOpen && FrontDoorActor)
+			{
+				if (TryActorBox(FrontDoorActor, 330.f, 0.90f))
+				{
+					AimedHouseInteract = EHouseInteractKind::FrontDoor;
+					Next.TargetVerb = FString(TEXT("ОТКРЫТЬ ВХОДНУЮ ДВЕРЬ"));
+				}
+			}
+		}
+
+		if (AimedHouseInteract == EHouseInteractKind::PrepStation && HeldQuestItem == EHouseQuestItem::None
+			&& QuestStage == 1 && ItemsDone >= 4 && !bSandwichMade)
+		{
+			Next.bShowHoldProgress = true;
+			Next.HoldProgress = FMath::Clamp(SandwichCraftProgress, 0.f, 1.f);
+			Next.HoldLabel = FString(TEXT("ГОТОВИМ БУТЕРБРОД"));
 		}
 	}
 	HudSnapshot = Next;
@@ -1604,15 +1933,34 @@ void ANWSStoryPlayerController::PickUpHouseObject(AActor* Actor)
 	C->SetSimulatePhysics(false);
 	C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	HeldHouseObject = Actor;
+	const EHouseQuestItem Kind = GetHouseQuestKind(Actor);
+	HeldQuestItem = Kind;
 	bHouseChargingThrow = false;
 	HouseThrowCharge = 0.f;
 	AimedHouseIndex = INDEX_NONE;
+	AimedHouseInteract = EHouseInteractKind::None;
 	UE_LOG(LogNWS, Log, TEXT("NWS STORY: picked up house object %s"), *Actor->GetName());
+	if (Kind == EHouseQuestItem::Knife && !bKnifeVisionSeen)
+	{
+		bKnifeVisionSeen = true;
+		bKnifeVisionActive = true;
+		KnifeVisionTime = 0.f;
+		KnifeVisionEndTime = -1.f;
+		HouseVisionDarkness = 0.f;
+		if (StoryPawn)
+		{
+			if (UCharacterMovementComponent* Movement = StoryPawn->GetCharacterMovement())
+			{
+				Movement->StopMovementImmediately();
+			}
+		}
+		UE_LOG(LogNWS, Log, TEXT("NWS STORY: knife gaze vision started."));
+	}
 }
 
 void ANWSStoryPlayerController::ThrowHeldHouseObject()
 {
-	if (!HeldHouseObject) { return; }
+	if (!HeldHouseObject || HeldQuestItem != EHouseQuestItem::None) { return; }
 	AActor* A = HeldHouseObject;
 	UStaticMeshComponent* C = Cast<UStaticMeshComponent>(A->GetComponentByClass(UStaticMeshComponent::StaticClass()));
 	FVector CamLoc;
@@ -1754,6 +2102,242 @@ void ANWSStoryPlayerController::UpdateHouseMirrors()
 	}
 }
 
+void ANWSStoryPlayerController::UpdateHouseDeviceAnimations(float DeltaSeconds)
+{
+	FridgeOpenAlpha = FMath::FInterpConstantTo(FridgeOpenAlpha, bFridgeOpen ? 1.f : 0.f, DeltaSeconds, 2.6f);
+	FrontDoorOpenAlpha = FMath::FInterpConstantTo(FrontDoorOpenAlpha, bFrontDoorOpen ? 1.f : 0.f, DeltaSeconds, 1.9f);
+	auto Ease = [](float U) { U = FMath::Clamp(U, 0.f, 1.f); return U * U * (3.f - 2.f * U); };
+	auto RotatePart = [&](AActor* Actor, const FVector& Hinge, const FVector& ClosedCenter, float AngleDeg)
+	{
+		if (!Actor) { return; }
+		const float Rad = FMath::DegreesToRadians(AngleDeg);
+		const FVector Rel = ClosedCenter - Hinge;
+		const FVector Turned(Rel.X * FMath::Cos(Rad) - Rel.Y * FMath::Sin(Rad),
+			Rel.X * FMath::Sin(Rad) + Rel.Y * FMath::Cos(Rad), Rel.Z);
+		Actor->SetActorLocationAndRotation(Hinge + Turned, FRotator(0.f, AngleDeg, 0.f), false, nullptr, ETeleportType::TeleportPhysics);
+	};
+	const float FridgeAngle = HouseFridgeBoxXRotation * Ease(FridgeOpenAlpha);
+	RotatePart(FridgeDoorActor, HouseFridgeHinge, HouseFridgeClosedCenter, FridgeAngle);
+	RotatePart(FridgeHandleActor, HouseFridgeHandleHinge, HouseFridgeHandleClosedCenter, FridgeAngle);
+	RotatePart(FrontDoorActor, HouseFrontDoorHinge, HouseFrontDoorClosedCenter, HouseFrontDoorAngle * Ease(FrontDoorOpenAlpha));
+}
+
+void ANWSStoryPlayerController::TickHouseKnifeVision(float DeltaSeconds)
+{
+	if (!bKnifeVisionActive || !StoryPawn || !HeldHouseObject)
+	{
+		bKnifeVisionActive = false;
+		return;
+	}
+	KnifeVisionTime += DeltaSeconds;
+	AActor* Knife = HeldHouseObject;
+	FVector CamLoc;
+	FRotator CamRot;
+	GetPlayerViewPoint(CamLoc, CamRot);
+	const FVector Fwd = CamRot.Vector();
+	const FVector Right = FRotationMatrix(CamRot).GetUnitAxis(EAxis::Y);
+	const FVector Up = FRotationMatrix(CamRot).GetUnitAxis(EAxis::Z);
+	FVector Origin, Extent;
+	Knife->GetActorBounds(false, Origin, Extent);
+	const float Radius = Extent.Size();
+	const float HoldDist = FMath::Max(60.f, Radius + 28.f);
+	const float HoldSide = Radius * 0.35f + 8.f;
+	auto Ease = [](float U) { U = FMath::Clamp(U, 0.f, 1.f); return U * U * (3.f - 2.f * U); };
+	const float U = Ease(KnifeVisionTime / 2.3f);
+	const float HoldWave = FMath::Clamp((KnifeVisionTime - 2.3f) / 0.8f, 0.f, 1.f);
+	const float Dist = FMath::Lerp(HoldDist, 52.f, U) - 1.2f * U * HoldWave;
+	const float Side = FMath::Lerp(HoldSide, 2.5f, U) + 0.35f * FMath::Sin(KnifeVisionTime * 0.8f) * U;
+	const float UpOff = FMath::Lerp(-HoldSide, -4.f, U) + 0.45f * FMath::Sin(KnifeVisionTime * 1.1f) * U;
+	const float YawOff = FMath::Lerp(0.f, 74.f, U) + 1.1f * FMath::Sin(KnifeVisionTime * 0.72f) * U;
+	const float PitchOff = FMath::Lerp(0.f, -6.f, U) + 0.7f * FMath::Sin(KnifeVisionTime * 1.25f) * U;
+	const float RollOff = FMath::Lerp(0.f, 8.f, U) + 1.2f * FMath::Sin(KnifeVisionTime * 0.61f) * U;
+	const FVector Loc = CamLoc + Fwd * Dist + Right * Side + Up * UpOff;
+	const FRotator Rot(CamRot.Pitch + PitchOff, CamRot.Yaw + YawOff, CamRot.Roll + RollOff);
+	Knife->SetActorLocationAndRotation(Loc, Rot, false, nullptr, ETeleportType::TeleportPhysics);
+	const float T = FMath::Clamp(KnifeVisionTime / 10.f, 0.f, 1.f);
+	HouseVisionDarkness = 0.82f * FMath::Pow(T, 1.2f);
+	if (KnifeVisionTime >= 10.f)
+	{
+		Knife->SetActorHiddenInGame(true);
+		HeldHouseObject = nullptr;
+		bKnifeVisionActive = false;
+		KnifeVisionEndTime = HouseTime;
+		HouseVisionDarkness = 0.82f;
+		bHouseChargingThrow = false;
+		HouseThrowCharge = 0.f;
+		UE_LOG(LogNWS, Log, TEXT("NWS STORY: knife gaze finished after 10.0s; knife hidden; screen returns to normal."));
+	}
+}
+
+void ANWSStoryPlayerController::PlaceHeldQuestItem()
+{
+	const EHouseQuestItem Kind = HeldQuestItem;
+	if (Kind == EHouseQuestItem::None) { return; }
+	if (AimedHouseInteract == EHouseInteractKind::Backpack)
+	{
+		int32 BookIndex = INDEX_NONE;
+		if (Kind == EHouseQuestItem::Algebra) { BookIndex = 0; }
+		else if (Kind == EHouseQuestItem::Literature) { BookIndex = 1; }
+		else if (Kind == EHouseQuestItem::History) { BookIndex = 2; }
+		if (BookIndex == INDEX_NONE || !TextbookActors.IsValidIndex(BookIndex)) { return; }
+		if (AActor* Book = TextbookActors[BookIndex])
+		{
+			Book->SetActorHiddenInGame(true);
+		}
+		if (BookIndex == 0) { bBook1Placed = true; }
+		else if (BookIndex == 1) { bBook2Placed = true; }
+		else { bBook3Placed = true; }
+		HeldHouseObject = nullptr;
+		HeldQuestItem = EHouseQuestItem::None;
+		bHouseChargingThrow = false;
+		HouseThrowCharge = 0.f;
+		AimedHouseIndex = INDEX_NONE;
+		AimedHouseInteract = EHouseInteractKind::None;
+		UE_LOG(LogNWS, Log, TEXT("NWS STORY: textbook %d placed in backpack (%d/3)."), BookIndex + 1,
+			(bBook1Placed ? 1 : 0) + (bBook2Placed ? 1 : 0) + (bBook3Placed ? 1 : 0));
+		if (bBook1Placed && bBook2Placed && bBook3Placed && QuestStage == 0)
+		{
+			QuestStage = 1;
+			UE_LOG(LogNWS, Log, TEXT("NWS STORY: backpack is packed; new objective = breakfast."));
+		}
+		return;
+	}
+	if (AimedHouseInteract != EHouseInteractKind::PrepStation) { return; }
+
+	AActor* Target = nullptr;
+	FVector Loc = FVector::ZeroVector;
+	FRotator Rot = FRotator::ZeroRotator;
+	const bool bIsBoard = Kind == EHouseQuestItem::Board;
+	const bool bIsKnife = Kind == EHouseQuestItem::Knife;
+	const bool bIsBread = Kind == EHouseQuestItem::Bread;
+	const bool bIsButter = Kind == EHouseQuestItem::Butter;
+	if (bIsBoard)
+	{
+		Target = BoardActor;
+		Loc = FVector(338.f, 782.f, HousePrepSurfaceZ + 1.3f);
+		Rot = FRotator(0.f, 0.f, 0.f);
+	}
+	else if (bIsKnife)
+	{
+		Target = QuestKnifeActor;
+		Loc = FVector(324.f, 780.f, HousePrepSurfaceZ + 2.6f + 1.8f);
+		Rot = FRotator(0.f, 18.f, 90.f);
+	}
+	else if (bIsBread)
+	{
+		Target = BreadActor;
+		Loc = FVector(350.f, 789.f, HousePrepSurfaceZ + 2.6f + 8.5f);
+		Rot = FRotator(0.f, -8.f, 0.f);
+	}
+	else if (bIsButter)
+	{
+		Target = ButterActor;
+		Loc = FVector(352.f, 771.f, HousePrepSurfaceZ + 2.6f + 3.75f);
+		Rot = FRotator(0.f, -8.f, 0.f);
+	}
+	else { return; }
+	if (!Target) { return; }
+	Target->SetActorHiddenInGame(false);
+	if (UStaticMeshComponent* C = Cast<UStaticMeshComponent>(Target->GetComponentByClass(UStaticMeshComponent::StaticClass())))
+	{
+		C->SetSimulatePhysics(false);
+		C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	}
+	Target->SetActorLocationAndRotation(Loc, Rot, false, nullptr, ETeleportType::TeleportPhysics);
+	if (bIsBoard) { bBoardPlaced = true; }
+	else if (bIsKnife) { bKnifePlaced = true; }
+	else if (bIsBread) { bBreadPlaced = true; }
+	else if (bIsButter) { bButterPlaced = true; }
+	HeldHouseObject = nullptr;
+	HeldQuestItem = EHouseQuestItem::None;
+	bHouseChargingThrow = false;
+	HouseThrowCharge = 0.f;
+	AimedHouseIndex = INDEX_NONE;
+	AimedHouseInteract = EHouseInteractKind::None;
+	UE_LOG(LogNWS, Log, TEXT("NWS STORY: ingredient placed on kitchen table (%d/4)."),
+		(bBoardPlaced ? 1 : 0) + (bKnifePlaced ? 1 : 0) + (bBreadPlaced ? 1 : 0) + (bButterPlaced ? 1 : 0));
+}
+
+void ANWSStoryPlayerController::EatSandwich()
+{
+	if (HeldQuestItem != EHouseQuestItem::Sandwich) { return; }
+	if (SandwichActor)
+	{
+		SandwichActor->SetActorHiddenInGame(true);
+		if (UStaticMeshComponent* C = Cast<UStaticMeshComponent>(SandwichActor->GetComponentByClass(UStaticMeshComponent::StaticClass())))
+		{
+			C->SetSimulatePhysics(false);
+			C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		}
+	}
+	HeldHouseObject = nullptr;
+	HeldQuestItem = EHouseQuestItem::None;
+	bSandwichEaten = true;
+	SandwichCraftProgress = 0.f;
+	bHouseChargingThrow = false;
+	HouseThrowCharge = 0.f;
+	AimedHouseIndex = INDEX_NONE;
+	AimedHouseInteract = EHouseInteractKind::None;
+	if (QuestStage == 1) { QuestStage = 2; }
+	UE_LOG(LogNWS, Log, TEXT("NWS STORY: sandwich eaten; new objective = open the front door and leave."));
+}
+
+void ANWSStoryPlayerController::ToggleHouseFridge()
+{
+	bFridgeOpen = !bFridgeOpen;
+	if (ButterActor && !bButterPlaced && HeldQuestItem != EHouseQuestItem::Butter)
+	{
+		ButterActor->SetActorHiddenInGame(!bFridgeOpen);
+	}
+	UE_LOG(LogNWS, Log, TEXT("NWS STORY: fridge %s."), bFridgeOpen ? TEXT("opened") : TEXT("closed"));
+}
+
+void ANWSStoryPlayerController::OpenHouseFrontDoor()
+{
+	if (bFrontDoorOpen) { return; }
+	bFrontDoorOpen = true;
+	UE_LOG(LogNWS, Log, TEXT("NWS STORY: front door opened."));
+}
+
+void ANWSStoryPlayerController::StartHouseEnding()
+{
+	if (bHouseEndingShown) { return; }
+	bHouseEndingShown = true;
+	HouseEndingStartedAt = HouseTime;
+	if (HouseThemeAudio) { HouseThemeAudio->FadeOut(1.8f, 0.f); }
+	if (StoryPawn)
+	{
+		if (UCharacterMovementComponent* Movement = StoryPawn->GetCharacterMovement())
+		{
+			Movement->StopMovementImmediately();
+		}
+	}
+	UE_LOG(LogNWS, Log, TEXT("NWS STORY: house ending card shown (на этом пока всё)."));
+}
+
+void ANWSStoryPlayerController::LogHouseDevState(float DeltaSeconds)
+{
+	HouseLogAccum += DeltaSeconds;
+	if (HouseLogAccum < 0.35f || !StoryPawn) { return; }
+	HouseLogAccum = 0.f;
+	const FRotator R = GetControlRotation();
+	const FVector L = StoryPawn->GetActorLocation();
+	FString Aimed = TEXT("-");
+	if (HousePickables.IsValidIndex(AimedHouseIndex) && HousePickables[AimedHouseIndex])
+	{
+		Aimed = HousePickables[AimedHouseIndex]->GetName();
+	}
+	UE_LOG(LogNWS, Log, TEXT("NWS HOUSE DEV: pos=(%.0f,%.0f,%.0f) yaw=%.1f pitch=%.1f aimed=%s"),
+		L.X, L.Y, L.Z, R.Yaw, R.Pitch, *Aimed);
+	UE_LOG(LogNWS, Log, TEXT("NWS QUEST DEV: stage=%d held=%d interact=%d books=%d%d%d items=%d%d%d%d sandwich=%d fridge=%d frontdoor=%d vision=%d knifeT=%.2f dark=%.2f progress=%.2f music=%d"),
+		QuestStage, (int32)HeldQuestItem, (int32)AimedHouseInteract,
+		bBook1Placed ? 1 : 0, bBook2Placed ? 1 : 0, bBook3Placed ? 1 : 0,
+		bBoardPlaced ? 1 : 0, bKnifePlaced ? 1 : 0, bBreadPlaced ? 1 : 0, bButterPlaced ? 1 : 0,
+		bSandwichMade ? 1 : 0, bFridgeOpen ? 1 : 0, bFrontDoorOpen ? 1 : 0, bKnifeVisionActive ? 1 : 0,
+		KnifeVisionTime, HouseVisionDarkness, SandwichCraftProgress,
+		HouseThemeAudio && HouseThemeAudio->IsPlaying() ? 1 : 0);
+}
+
 void ANWSStoryPlayerController::TickHouse(float DeltaSeconds)
 {
 	if (bReturningToMenu || !StoryPawn || !StoryHudWidget.IsValid()) { return; }
@@ -1767,15 +2351,6 @@ void ANWSStoryPlayerController::TickHouse(float DeltaSeconds)
 			if (PantSound)
 			{
 				PantAudio = UGameplayStatics::SpawnSound2D(this, PantSound, 0.30f, 1.f, 0.f, nullptr, false, false);
-			}
-		}
-		if (!bHouseVoiceStarted && HouseTime >= StoryVoiceStartTime)
-		{
-			bHouseVoiceStarted = true;
-			if (VoiceSound)
-			{
-				VoiceAudio = UGameplayStatics::SpawnSound2D(this, VoiceSound, 1.0f, 1.f, 0.f, nullptr, false, false);
-				UE_LOG(LogNWS, Log, TEXT("NWS STORY: waking voiceover started (Каждый день одно и то же.)."));
 			}
 		}
 		if (HouseTime >= HouseWakeDuration)
@@ -1798,12 +2373,11 @@ void ANWSStoryPlayerController::TickHouse(float DeltaSeconds)
 				bHouseThemeStarted = true;
 				if (HouseThemeSound)
 				{
-					HouseThemeAudio = UGameplayStatics::SpawnSound2D(this, HouseThemeSound, 0.0001f, 1.f, 0.f, nullptr, false, false);
-					if (HouseThemeAudio)
-					{
-						HouseThemeAudio->FadeIn(2.0f, 0.56f);
-					}
-					UE_LOG(LogNWS, Log, TEXT("NWS STORY: house exploration theme started (Слишком тихо, 2:00 loop)."));
+					// Start immediately at an audible level. The previous near-silent
+					// SpawnSound2D + FadeIn combination never became audible in play.
+					HouseThemeAudio = UGameplayStatics::SpawnSound2D(this, HouseThemeSound, 0.92f, 1.f, 0.f, nullptr, false, false);
+					UE_LOG(LogNWS, Log, TEXT("NWS STORY: house exploration theme started (Слишком тихо, 2:00 loop), playing=%d."),
+						HouseThemeAudio && HouseThemeAudio->IsPlaying() ? 1 : 0);
 				}
 			}
 			UE_LOG(LogNWS, Log, TEXT("NWS STORY: wake sequence finished; house controls enabled."));
@@ -1813,6 +2387,41 @@ void ANWSStoryPlayerController::TickHouse(float DeltaSeconds)
 		StoryHudWidget->Invalidate(EInvalidateWidgetReason::Paint);
 		return;
 	}
+
+	if (bHouseEndingShown)
+	{
+		if (WasInputKeyJustPressed(EKeys::Escape) || WasInputKeyJustPressed(EKeys::Enter) || WasInputKeyJustPressed(EKeys::SpaceBar))
+		{
+			ReturnToMainMenu();
+			return;
+		}
+		UpdateHouseHudSnapshot();
+		StoryHudWidget->Invalidate(EInvalidateWidgetReason::Paint);
+		return;
+	}
+	if (KnifeVisionEndTime >= 0.f)
+	{
+		const float Rem = 1.f - (HouseTime - KnifeVisionEndTime) / 0.35f;
+		if (Rem <= 0.f)
+		{
+			KnifeVisionEndTime = -1.f;
+			HouseVisionDarkness = 0.f;
+		}
+		else
+		{
+			HouseVisionDarkness = 0.82f * FMath::Clamp(Rem, 0.f, 1.f);
+		}
+	}
+	if (bKnifeVisionActive)
+	{
+		TickHouseKnifeVision(DeltaSeconds);
+		UpdateHouseHudSnapshot();
+		UpdateHouseMirrors();
+		if (bDevAutoHouse) { LogHouseDevState(DeltaSeconds); }
+		StoryHudWidget->Invalidate(EInvalidateWidgetReason::Paint);
+		return;
+	}
+	UpdateHouseDeviceAnimations(DeltaSeconds);
 
 	if (bDevHouseTour)
 	{
@@ -1866,12 +2475,17 @@ void ANWSStoryPlayerController::TickHouse(float DeltaSeconds)
 		const FVector HoldLoc = CamLoc + Fwd * FMath::Max(60.f, Radius + 28.f)
 			+ Right * (Radius * 0.35f + 8.f) - Up * (Radius * 0.35f + 8.f);
 		HeldHouseObject->SetActorLocationAndRotation(HoldLoc, CamRot, false, nullptr, ETeleportType::TeleportPhysics);
-		if (!bHouseChargingThrow && WasInputKeyJustPressed(EKeys::RightMouseButton))
+		if (HeldQuestItem != EHouseQuestItem::None)
+		{
+			bHouseChargingThrow = false;
+			HouseThrowCharge = 0.f;
+		}
+		else if (!bHouseChargingThrow && WasInputKeyJustPressed(EKeys::RightMouseButton))
 		{
 			bHouseChargingThrow = true;
 			HouseThrowCharge = 0.f;
 		}
-		if (bHouseChargingThrow)
+		if (HeldQuestItem == EHouseQuestItem::None && bHouseChargingThrow)
 		{
 			if (IsInputKeyDown(EKeys::RightMouseButton))
 			{
@@ -1890,12 +2504,93 @@ void ANWSStoryPlayerController::TickHouse(float DeltaSeconds)
 	}
 
 	UpdateHouseHudSnapshot();
-	if (!HeldHouseObject && AimedHouseIndex != INDEX_NONE && HousePickables.IsValidIndex(AimedHouseIndex)
-		&& WasInputKeyJustPressed(EKeys::F))
+
+	// LMB while holding the finished sandwich.
+	if (HeldQuestItem == EHouseQuestItem::Sandwich && WasInputKeyJustPressed(EKeys::LeftMouseButton))
 	{
-		PickUpHouseObject(HousePickables[AimedHouseIndex]);
+		EatSandwich();
 		UpdateHouseHudSnapshot();
 	}
+
+	// Hold F at the kitchen preparation place to assemble the sandwich.
+	const int32 IngredientsPlaced = (bBoardPlaced ? 1 : 0) + (bKnifePlaced ? 1 : 0)
+		+ (bBreadPlaced ? 1 : 0) + (bButterPlaced ? 1 : 0);
+	if (AimedHouseInteract == EHouseInteractKind::PrepStation && HeldQuestItem == EHouseQuestItem::None
+		&& QuestStage == 1 && IngredientsPlaced >= 4 && !bSandwichMade)
+	{
+		if (IsInputKeyDown(EKeys::F))
+		{
+			SandwichCraftProgress = FMath::Min(1.f, SandwichCraftProgress + DeltaSeconds / 1.8f);
+			if (SandwichCraftProgress >= 1.f)
+			{
+				bSandwichMade = true;
+				AActor* UsedUp[] = { BoardActor.Get(), QuestKnifeActor.Get(), BreadActor.Get(), ButterActor.Get() };
+				for (AActor* A : UsedUp)
+				{
+					if (A) { A->SetActorHiddenInGame(true); }
+				}
+				if (SandwichActor)
+				{
+					SandwichActor->SetActorHiddenInGame(false);
+					SandwichActor->SetActorLocation(FVector(338.f, 782.f, HousePrepSurfaceZ + 8.4f), false, nullptr, ETeleportType::TeleportPhysics);
+				}
+				UE_LOG(LogNWS, Log, TEXT("NWS STORY: hold-F preparation complete; sandwich is ready on the kitchen table."));
+				UpdateHouseHudSnapshot();
+			}
+		}
+		else
+		{
+			SandwichCraftProgress = 0.f;
+		}
+	}
+	else if (AimedHouseInteract != EHouseInteractKind::PrepStation)
+	{
+		SandwichCraftProgress = 0.f;
+	}
+
+	if (AimedHouseInteract != EHouseInteractKind::None && WasInputKeyJustPressed(EKeys::F))
+	{
+		switch (AimedHouseInteract)
+		{
+		case EHouseInteractKind::Pickable:
+			if (HousePickables.IsValidIndex(AimedHouseIndex))
+			{
+				PickUpHouseObject(HousePickables[AimedHouseIndex]);
+			}
+			break;
+		case EHouseInteractKind::Backpack:
+			PlaceHeldQuestItem();
+			break;
+		case EHouseInteractKind::PrepStation:
+			if (HeldQuestItem != EHouseQuestItem::None) { PlaceHeldQuestItem(); }
+			break;
+		case EHouseInteractKind::Fridge:
+			ToggleHouseFridge();
+			break;
+		case EHouseInteractKind::FrontDoor:
+			OpenHouseFrontDoor();
+			break;
+		default:
+			break;
+		}
+		UpdateHouseHudSnapshot();
+	}
+
+	// The story ends once Sarmat has actually walked out through the opened front door.
+	if (QuestStage == 2 && bFrontDoorOpen && StoryPawn)
+	{
+		const FVector P = StoryPawn->GetActorLocation();
+		if (P.Y < -45.f && P.X > 600.f && P.X < 840.f)
+		{
+			StartHouseEnding();
+			UpdateHouseHudSnapshot();
+			StoryPawn->SetMirrorBodyWalking(false);
+			UpdateHouseMirrors();
+			StoryHudWidget->Invalidate(EInvalidateWidgetReason::Paint);
+			return;
+		}
+	}
+
 	StoryPawn->SetMirrorBodyWalking(StoryPawn->GetVelocity().Size2D() > 30.f);
 	if (bHouseWakeFinished)
 	{
@@ -1903,20 +2598,7 @@ void ANWSStoryPlayerController::TickHouse(float DeltaSeconds)
 	}
 	if (bDevAutoHouse)
 	{
-		HouseLogAccum += DeltaSeconds;
-		if (HouseLogAccum >= 0.35f)
-		{
-			HouseLogAccum = 0.f;
-			const FRotator R = GetControlRotation();
-			const FVector L = StoryPawn->GetActorLocation();
-			FString Aimed = TEXT("-");
-			if (HousePickables.IsValidIndex(AimedHouseIndex) && HousePickables[AimedHouseIndex])
-			{
-				Aimed = HousePickables[AimedHouseIndex]->GetName();
-			}
-			UE_LOG(LogNWS, Log, TEXT("NWS HOUSE DEV: pos=(%.0f,%.0f,%.0f) yaw=%.1f pitch=%.1f aimed=%s"),
-				L.X, L.Y, L.Z, R.Yaw, R.Pitch, *Aimed);
-		}
+		LogHouseDevState(DeltaSeconds);
 	}
 	StoryHudWidget->Invalidate(EInvalidateWidgetReason::Paint);
 }
