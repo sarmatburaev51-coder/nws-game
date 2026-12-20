@@ -64,23 +64,46 @@ namespace
 	{
 		float Duration;
 		int32 TextureIndex;
-		const TCHAR* Caption;
 	};
 	// Sum of durations = 56.0 s, matching the piano cue and its final bell at 50.0 s.
 	const FSchoolCutsceneShot SchoolCutsceneShots[] = {
-		{7.0f, 0, TEXT("Утро. Дорога в школу.")},
-		{6.0f, 1, TEXT("Класс. Все вокруг — как будто не настоящие.")},
-		{6.5f, 2, TEXT("Их лица стёрты. Кажется, они ничего не значат.")},
-		{7.5f, 3, TEXT("За окном, среди деревьев — кто-то высокий…")},
-		{4.0f, 4, TEXT("Сармат не верит своим глазам.")},
-		{0.4f, 5, TEXT("")},
-		{4.6f, 6, TEXT("Моргнул. Там уже никого нет.")},
-		{8.0f, 7, TEXT("Большая перемена. Он должен проверить, кто там стоял.")},
-		{6.0f, 8, TEXT("Он выходит во двор. Только деревья и ветер.")},
-		{6.0f, 9, TEXT("Прозвенел звонок.")},
+		{7.0f, 0},
+		{6.0f, 1},
+		{6.5f, 2},
+		{7.5f, 3},
+		{4.0f, 4},
+		{0.4f, 5},
+		{4.6f, 6},
+		{8.0f, 7},
+		{6.0f, 8},
+		{6.0f, 9},
 	};
 	const int32 SchoolCutsceneShotCount = UE_ARRAY_COUNT(SchoolCutsceneShots);
 	const float SchoolCutsceneTotalDuration = 56.0f;
+
+	struct FSchoolCutsceneCaptionCue
+	{
+		float Start;
+		float End;
+		const TCHAR* Text;
+	};
+	// First-person monologue, timed against the ten picture cuts.  The blink and
+	// the final bell deliberately have no text at all.
+	const FSchoolCutsceneCaptionCue SchoolCutsceneCaptions[] = {
+		{0.0f, 7.0f, TEXT("каждый день — одно и то же...")},
+		{7.0f, 13.0f, TEXT("люди... они все похожи друг на друга...")},
+		{13.0f, 19.5f, TEXT("мне дискомфортно среди них...")},
+		{19.5f, 20.1f, TEXT("но...")},
+		{20.1f, 22.7f, TEXT("всякий раз когда мне грустно, приходит он.")},
+		{22.7f, 23.6f, TEXT("слендер.")},
+		{23.6f, 25.4f, TEXT("он пришёл ко мне в школу...")},
+		{25.4f, 27.5f, TEXT("ну хоть он про меня не забывает.")},
+		{27.5f, 31.0f, TEXT("но я не ожидал увидеть его здесь. вдруг его кто-то увидит...")},
+		{31.4f, 36.0f, TEXT("но стоило мне отвернуться на секунду, как с него и след простыл...")},
+		{36.0f, 44.0f, TEXT("как только учитель сказал, что урок окончен, я быстро побежал на улицу!")},
+		{44.0f, 46.8f, TEXT("но его там правда не было...")},
+		{46.8f, 50.0f, TEXT("я уверен, что мне не показалось. я найду его.")},
+	};
 
 	struct FHouseKit
 	{
@@ -1725,7 +1748,20 @@ void ANWSStoryPlayerController::UpdateHouseHudSnapshot()
 			Next.CutsceneShotIndex = Shot;
 			Next.CutsceneShotTime = Local;
 			Next.CutsceneShotDuration = SchoolCutsceneShots[Shot].Duration;
-			Next.CutsceneCaption = FString(SchoolCutsceneShots[Shot].Caption);
+			Next.CutsceneCaption = FString();
+			Next.CutsceneCaptionAlpha = 1.f;
+			for (const FSchoolCutsceneCaptionCue& Cue : SchoolCutsceneCaptions)
+			{
+				if (HouseCutsceneElapsed >= Cue.Start && HouseCutsceneElapsed < Cue.End)
+				{
+					Next.CutsceneCaption = FString(Cue.Text);
+					const float Fade = 0.15f;
+					const float Into = FMath::Clamp((HouseCutsceneElapsed - Cue.Start) / Fade, 0.f, 1.f);
+					const float Out = FMath::Clamp((Cue.End - HouseCutsceneElapsed) / Fade, 0.f, 1.f);
+					Next.CutsceneCaptionAlpha = FMath::Min(Into, Out);
+					break;
+				}
+			}
 			Next.CutsceneTexture = SchoolCutsceneTextures.IsValidIndex(Shot) ? SchoolCutsceneTextures[Shot].Get() : nullptr;
 			Next.bShowHoldProgress = true;
 			Next.HoldProgress = FMath::Clamp(HouseCutsceneSkipHold / 1.0f, 0.f, 1.f);

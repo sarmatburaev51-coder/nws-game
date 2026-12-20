@@ -451,7 +451,7 @@ void ANWSPlayerController::ShowMainMenu()
 	Menu->FocusPlayButton();
 	StartMenuMusic();
 
-	UE_LOG(LogNWS, Log, TEXT("NWS: Main menu is ready (version 5.12 ALPHA)."));
+	UE_LOG(LogNWS, Log, TEXT("NWS: Main menu is ready (version 5.13 ALPHA)."));
 }
 
 void ANWSPlayerController::HideMainMenu()

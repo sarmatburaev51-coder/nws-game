@@ -72,6 +72,7 @@ struct FStoryHudSnapshot
 	float CutsceneElapsed = 0.f;
 	int32 CutsceneShotIndex = 0;
 	FString CutsceneCaption;
+	float CutsceneCaptionAlpha = 1.f;
 };
 
 /**

@@ -131,18 +131,19 @@ int32 SNWSStoryHud::OnPaint(
 		// Thin cinematic bars frame the drawing like a storybook page.
 		Fill(LayerId + 3, 0.f, 0.f, static_cast<float>(Size.X), 28.f, FLinearColor(0.f, 0.f, 0.f, 0.86f));
 		Fill(LayerId + 3, 0.f, static_cast<float>(Size.Y) - 32.f, static_cast<float>(Size.X), 32.f, FLinearColor(0.f, 0.f, 0.f, 0.86f));
-		if (!Snapshot.CutsceneCaption.IsEmpty())
+		if (!Snapshot.CutsceneCaption.IsEmpty() && Snapshot.CutsceneCaptionAlpha > 0.01f)
 		{
 			const FSlateFontInfo CapFont = HudFont("Italic", 20.5f, 24);
 			const FVector2D CapSize = MeasureHudText(Snapshot.CutsceneCaption, CapFont);
 			const float CutCenterX = static_cast<float>(Size.X) * 0.5f;
 			const float CapY = static_cast<float>(Size.Y) - 202.f;
 			const float PlateW = FMath::Min(static_cast<float>(Size.X) - 60.f, static_cast<float>(CapSize.X) + 48.f);
-			Fill(LayerId + 4, CutCenterX - PlateW * 0.5f, CapY - 20.f, PlateW, 40.f, FLinearColor(0.f, 0.f, 0.f, 0.64f));
+			const float CapA = FMath::Clamp(Snapshot.CutsceneCaptionAlpha, 0.f, 1.f);
+			Fill(LayerId + 4, CutCenterX - PlateW * 0.5f, CapY - 20.f, PlateW, 40.f, FLinearColor(0.f, 0.f, 0.f, 0.64f * CapA));
 			DrawCenteredText(LayerId + 5, Snapshot.CutsceneCaption, CapFont, CutCenterX + 1.6f, CapY + 1.8f,
-				FLinearColor(0.f, 0.f, 0.f, 0.9f));
+				FLinearColor(0.f, 0.f, 0.f, 0.9f * CapA));
 			DrawCenteredText(LayerId + 6, Snapshot.CutsceneCaption, CapFont, CutCenterX, CapY,
-				FLinearColor(0.96f, 0.95f, 0.90f, 0.98f));
+				FLinearColor(0.96f, 0.95f, 0.90f, 0.98f * CapA));
 		}
 	}
 
