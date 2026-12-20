@@ -32,6 +32,7 @@ public:
 	void SetWakeView(bool bEnable, const FVector& RelativeLoc, const FRotator& RelativeRot);
 	void SetMirrorBodyVisible(bool bVisible);
 	void SetMirrorBodyWalking(bool bWalking);
+	void SetFirstPersonFOV(float FOV);
 
 private:
 	UPROPERTY(VisibleAnywhere, Category = "NWS|Story")

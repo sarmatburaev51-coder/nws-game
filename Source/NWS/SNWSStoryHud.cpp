@@ -122,8 +122,8 @@ int32 SNWSStoryHud::OnPaint(
 	if (CrossAlpha > 0.01f)
 	{
 		const FString ControlsText = Snapshot.bHouseMode
-			? FString(TEXT("WASD — идти     SHIFT — бежать     ПРОБЕЛ — прыжок     F — поднять     ПКМ — зажать и отпустить (бросок)"))
-			: FString(TEXT("WASD — идти     МЫШЬ — смотреть     F — взаимодействовать"));
+			? FString(TEXT("WASD — идти     SHIFT — бежать     ПРОБЕЛ — прыжок     F — поднять     ПКМ — зажать и отпустить (бросок)     ESC — пауза"))
+			: FString(TEXT("WASD — идти     МЫШЬ — смотреть     F — взаимодействовать     ESC — пауза"));
 		const FSlateFontInfo TitleFont = HudFont("Bold", 11.f, 180);
 		const FSlateFontInfo ControlFont = HudFont("Regular", 11.f, 85);
 		const FString TitleText(TEXT("ГЛАВА I  /  ЭТИ СНЫ"));
@@ -210,6 +210,20 @@ int32 SNWSStoryHud::OnPaint(
 	{
 		Fill(LayerId + 5, CenterX - 4.0f, CenterY - 4.0f, 8.0f, 8.0f, FLinearColor(0.f, 0.f, 0.f, 0.42f * CrossAlpha));
 		Fill(LayerId + 6, CenterX - 2.2f, CenterY - 2.2f, 4.4f, 4.4f, FLinearColor(1.f, 1.f, 1.f, 0.82f * CrossAlpha));
+	}
+
+	// Subtitle strip at the bottom of the screen while the waking voice line plays.
+	if (!Snapshot.SubtitleText.IsEmpty() && Snapshot.SubtitleAlpha > 0.001f)
+	{
+		const float A = FMath::Clamp(Snapshot.SubtitleAlpha, 0.f, 1.f);
+		const float SubY = static_cast<float>(Size.Y) - 132.f;
+		Fill(LayerId + 9, 0.f, SubY - 34.f, static_cast<float>(Size.X), 68.f,
+			FLinearColor(0.f, 0.f, 0.f, 0.34f * A));
+		const FSlateFontInfo SubFont = HudFont("Bold", 23.f, 35);
+		DrawCenteredText(LayerId + 10, Snapshot.SubtitleText, SubFont, CenterX + 1.6f, SubY + 1.6f,
+			FLinearColor(0.f, 0.f, 0.f, 0.86f * A));
+		DrawCenteredText(LayerId + 11, Snapshot.SubtitleText, SubFont, CenterX, SubY,
+			FLinearColor(0.98f, 0.97f, 0.92f, 0.98f * A));
 	}
 
 	// Player charges a throw by holding RMB, then releases it.

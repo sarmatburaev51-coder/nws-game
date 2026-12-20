@@ -39,12 +39,13 @@ namespace
 {
 	const float HouseWallH = 270.f;
 	const float HouseDoorH = 215.f;
-	const float HouseMouseSens = 0.085f;
+	const float HouseMouseSens = 0.24f;
 	const float HouseWalkSpeed = 270.f;
 	const float HouseRunSpeed = 470.f;
-	const float HouseWakeDuration = 5.2f;
+	const float HouseWakeDuration = 10.45f;
 	const float HouseWakeFadeTime = 1.35f;
 	const float HousePickupDistance = 290.f;
+	const float StoryVoiceStartTime = 0.95f;
 
 	struct FHouseKit
 	{
@@ -466,15 +467,8 @@ namespace
 		BA(70.f, 134.f, 113.f, 2.f, 2.f, 5.f, M.Gold, false, false);
 		B(36.f, 125.f, 223.f, 70.f, 176.f, 6.f, M.Birch);
 
-		// Dresser, drawers and a large wall mirror.
-		B(462.f, 232.f, 41.f, 62.f, 140.f, 82.f, M.Walnut);
-		for (int i = 0; i < 3; ++i)
-		{
-			B(430.3f, 232.f, 20.f + i * 22.f, 1.4f, 126.f, 18.f, M.Birch, false, false);
-			BA(428.f, 191.f, 20.f + i * 22.f, 2.f, 2.f, 2.f, M.Gold, false, false);
-			BA(428.f, 273.f, 20.f + i * 22.f, 2.f, 2.f, 2.f, M.Gold, false, false);
-		}
-		B(462.f, 232.f, 83.5f, 67.f, 145.f, 3.f, M.Birch);
+		// A large clear wall mirror on the east wall. The dresser is moved to the
+		// opposite wall so nothing can block the reflection of the room.
 		AStaticMeshActor* Mirror = B(493.f, 232.f, 165.f, 2.4f, 116.f, 142.f, M.MirrorBase, false, false);
 		if (C.MirrorPlanes) { C.MirrorPlanes->Add(Mirror); }
 		if (C.MirrorCenters) { C.MirrorCenters->Add(FVector(493.f, 232.f, 165.f)); }
@@ -483,12 +477,21 @@ namespace
 		B(491.5f, 232.f, 92.f, 3.2f, 130.f, 6.f, M.Gold, false, false);
 		B(491.5f, 172.f, 165.f, 3.2f, 6.f, 150.f, M.Gold, false, false);
 		B(491.5f, 292.f, 165.f, 3.2f, 6.f, 150.f, M.Gold, false, false);
-		// Something small on the dresser to pick up.
-		Pick(CY(455.f, 188.f, 91.f, 4.f, 12.f, M.Rose, false, true));
-		Pick(CY(470.f, 198.f, 90.f, 3.2f, 10.f, M.Gold, false, true));
-		Pick(B(452.f, 282.f, 90.f, 20.f, 14.f, 11.f, M.BookRed, false, true, FRotator(0.f, 10.f, 0.f)));
-		B(480.f, 250.f, 92.f, 14.f, 20.f, 14.f, M.Birch, false, false);
-		B(480.f, 243.f, 94.f, 10.f, 1.f, 9.f, M.Glass, false, false);
+
+		// Dresser, drawers and small things to pick up on the wall left of the desk.
+		B(150.f, 45.f, 41.f, 140.f, 62.f, 82.f, M.Walnut);
+		for (int i = 0; i < 3; ++i)
+		{
+			B(150.f, 76.5f, 20.f + i * 22.f, 126.f, 1.4f, 18.f, M.Birch, false, false);
+			BA(94.f, 78.2f, 20.f + i * 22.f, 2.f, 2.f, 2.f, M.Gold, false, false);
+			BA(206.f, 78.2f, 20.f + i * 22.f, 2.f, 2.f, 2.f, M.Gold, false, false);
+		}
+		B(150.f, 45.f, 83.5f, 145.f, 67.f, 3.f, M.Birch);
+		Pick(CY(138.f, 43.f, 91.f, 4.f, 12.f, M.Rose, false, true));
+		Pick(CY(154.f, 52.f, 90.f, 3.2f, 10.f, M.Gold, false, true));
+		Pick(B(190.f, 55.f, 90.5f, 20.f, 14.f, 11.f, M.BookRed, false, true, FRotator(0.f, 10.f, 0.f)));
+		B(116.f, 46.f, 92.f, 14.f, 4.f, 16.f, M.Birch, false, false);
+		B(116.f, 48.4f, 92.f, 10.f, 1.f, 12.f, M.Glass, false, false);
 
 		// Desk, monitor, keyboard, desk lamp and a chair.
 		B(360.f, 58.f, 73.f, 220.f, 68.f, 6.f, M.Birch);
@@ -1366,6 +1369,7 @@ void ANWSStoryPlayerController::BeginHouseScene()
 	HouseTime = 0.f;
 	bHouseWakeFinished = false;
 	bHousePantStarted = false;
+	bHouseVoiceStarted = false;
 	bHouseChargingThrow = false;
 	HouseThrowCharge = 0.f;
 	AimedHouseIndex = INDEX_NONE;
@@ -1381,6 +1385,8 @@ void ANWSStoryPlayerController::BeginHouseScene()
 	BuildHouseWorld();
 	SpawnHousePawn();
 	CreateStoryHud();
+	ApplyStorySettings();
+	if (StoryPawn) { StoryPawn->SetMirrorBodyVisible(false); }
 	UpdateHouseWakeCamera(0.f);
 	UpdateHouseHudSnapshot();
 	UE_LOG(LogNWS, Log, TEXT("NWS STORY: house waking sequence ready."));
@@ -1394,7 +1400,7 @@ void ANWSStoryPlayerController::SpawnHousePawn()
 	P.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 	P.ObjectFlags |= RF_Transient;
 	StoryPawn = World->SpawnActor<ANWSStoryPawn>(ANWSStoryPawn::StaticClass(),
-		FVector(320.f, 290.f, 92.f), FRotator::ZeroRotator, P);
+		FVector(320.f, 250.f, 92.f), FRotator::ZeroRotator, P);
 	if (!StoryPawn)
 	{
 		UE_LOG(LogNWS, Error, TEXT("NWS HOUSE: could not spawn the first-person pawn."));
@@ -1402,7 +1408,7 @@ void ANWSStoryPlayerController::SpawnHousePawn()
 	}
 	StoryPawn->ConfigureForHouse();
 	Possess(StoryPawn);
-	StoryPawn->SetActorLocation(FVector(320.f, 290.f, 92.f));
+	StoryPawn->SetActorLocation(FVector(320.f, 250.f, 92.f));
 	SetControlRotation(FRotator::ZeroRotator);
 	if (UCharacterMovementComponent* Movement = StoryPawn->GetCharacterMovement())
 	{
@@ -1443,13 +1449,53 @@ void ANWSStoryPlayerController::UpdateHouseWakeCamera(float Time)
 		Loc = FVector(-150.f, 0.f, 22.f + 0.9f * Breath * Decay);
 		Rot = FRotator(12.f + 1.3f * Breath * Decay, -4.f, 0.f);
 	}
+	else if (Time < 7.95f)
+	{
+		// Catching his breath is over: he sits for a while and slowly looks around
+		// the room — towards the door, then the window, and back again.
+		auto Ease = [](float U) { U = FMath::Clamp(U, 0.f, 1.f); return U * U * (3.f - 2.f * U); };
+		float Yaw = -4.f;
+		float Pitch = 12.f;
+		if (Time < 4.35f)
+		{
+			Pitch = FMath::Lerp(12.f, 7.f, Ease((Time - 4.05f) / 0.30f));
+		}
+		else if (Time < 5.25f)
+		{
+			Yaw = FMath::Lerp(-4.f, 32.f, Ease((Time - 4.35f) / 0.90f));
+			Pitch = 7.f;
+		}
+		else if (Time < 5.65f)
+		{
+			Yaw = 32.f;
+			Pitch = 7.f;
+		}
+		else if (Time < 6.75f)
+		{
+			Yaw = FMath::Lerp(32.f, -52.f, Ease((Time - 5.65f) / 1.10f));
+			Pitch = FMath::Lerp(7.f, 4.f, Ease((Time - 5.65f) / 1.10f));
+		}
+		else if (Time < 7.20f)
+		{
+			Yaw = -52.f;
+			Pitch = 4.f;
+		}
+		else
+		{
+			const float E = Ease((Time - 7.20f) / 0.75f);
+			Yaw = FMath::Lerp(-52.f, -5.f, E);
+			Pitch = FMath::Lerp(4.f, 0.f, E);
+		}
+		Loc = FVector(-150.f, 0.f, 22.f + 0.25f * FMath::Sin((Time - 4.05f) * 1.75f));
+		Rot = FRotator(Pitch, Yaw, 0.f);
+	}
 	else
 	{
-		// Stands up from the bed.
-		const float U = FMath::Clamp((Time - 4.05f) / (HouseWakeDuration - 4.05f), 0.f, 1.f);
+		// Slowly gets up from the bed, leaning forward first and rising gradually.
+		const float U = FMath::Clamp((Time - 7.95f) / (HouseWakeDuration - 7.95f), 0.f, 1.f);
 		const float E = U * U * (3.f - 2.f * U);
 		Loc = FVector(FMath::Lerp(-150.f, 0.f, E), 0.f, FMath::Lerp(22.f, 64.f, E));
-		Rot = FRotator(FMath::Lerp(12.f, 0.f, E), FMath::Lerp(-4.f, 0.f, E), 0.f);
+		Rot = FRotator(0.f, FMath::Lerp(-5.f, 0.f, E), 0.f);
 	}
 	StoryPawn->SetWakeView(true, Loc, Rot);
 }
@@ -1458,6 +1504,20 @@ void ANWSStoryPlayerController::UpdateHouseHudSnapshot()
 {
 	FStoryHudSnapshot Next;
 	Next.bHouseMode = true;
+	Next.SubtitleText = FString();
+	Next.SubtitleAlpha = 0.f;
+	if (!bHouseWakeFinished)
+	{
+		const float SpeechStart = StoryVoiceStartTime + 1.30f;
+		const float SpeechEnd = StoryVoiceStartTime + 3.55f;
+		if (HouseTime >= SpeechStart - 0.16f && HouseTime <= SpeechEnd + 0.22f)
+		{
+			const float In = FMath::Clamp((HouseTime - (SpeechStart - 0.16f)) / 0.16f, 0.f, 1.f);
+			const float Out = FMath::Clamp(((SpeechEnd + 0.22f) - HouseTime) / 0.22f, 0.f, 1.f);
+			Next.SubtitleText = FString(TEXT("Каждый день одно и то же."));
+			Next.SubtitleAlpha = FMath::Min(In, Out);
+		}
+	}
 	const float FadeT = FMath::Clamp(HouseTime / HouseWakeFadeTime, 0.f, 1.f);
 	Next.FadeAlpha = bHouseWakeFinished ? 0.f : 1.f - FadeT * FadeT * (3.f - 2.f * FadeT);
 	Next.CrosshairAlpha = bHouseWakeFinished ? 1.f : 0.f;
@@ -1586,10 +1646,19 @@ void ANWSStoryPlayerController::SetupHouseMirrors()
 	}
 	for (int32 i = 0; i < MirrorCenters.Num(); ++i)
 	{
+		int32 RTWidth = 768;
+		int32 RTHeight = 768;
+		if (MirrorPlanes.IsValidIndex(i) && MirrorPlanes[i])
+		{
+			const FVector Scale = MirrorPlanes[i]->GetActorScale3D();
+			const float MirrorWidth = FMath::Max(Scale.Y * 100.f, 1.f);
+			const float MirrorHeight = FMath::Max(Scale.Z * 100.f, 1.f);
+			RTHeight = FMath::Clamp(FMath::RoundToInt(RTWidth * MirrorHeight / MirrorWidth), 256, 1536);
+		}
 		UTextureRenderTarget2D* RT = NewObject<UTextureRenderTarget2D>(this, *FString::Printf(TEXT("StoryMirrorRT%d"), i));
 		RT->RenderTargetFormat = RTF_RGBA8;
 		RT->ClearColor = FLinearColor::Black;
-		RT->InitAutoFormat(512, 512);
+		RT->InitAutoFormat(RTWidth, RTHeight);
 		RT->UpdateResourceImmediate(true);
 		FActorSpawnParameters P;
 		P.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
@@ -1632,8 +1701,6 @@ void ANWSStoryPlayerController::UpdateHouseMirrors()
 	FVector CamLoc;
 	FRotator CamRot;
 	GetPlayerViewPoint(CamLoc, CamRot);
-	const FVector Fwd = CamRot.Vector();
-	const FVector Up = FRotationMatrix(CamRot).GetUnitAxis(EAxis::Z);
 	for (int32 i = 0; i < MirrorCaptureActors.Num(); ++i)
 	{
 		ASceneCapture2D* CapActor = MirrorCaptureActors[i];
@@ -1644,9 +1711,44 @@ void ANWSStoryPlayerController::UpdateHouseMirrors()
 		const FVector N = MirrorNormals[i];
 		const float D = FVector::DotProduct(CamLoc - P, N);
 		const FVector RefPos = CamLoc - 2.f * N * D;
-		const FVector RefFwd = Fwd - 2.f * N * FVector::DotProduct(Fwd, N);
-		const FVector RefUp = Up - 2.f * N * FVector::DotProduct(Up, N);
-		Cap->SetWorldLocationAndRotation(RefPos, FRotationMatrix::MakeFromXZ(RefFwd, RefUp).Rotator());
+		if (!MirrorPlanes.IsValidIndex(i) || !MirrorPlanes[i]) { continue; }
+		const FVector Scale = MirrorPlanes[i]->GetActorScale3D();
+		const float MirrorWidth = FMath::Max(Scale.Y * 100.f, 1.f);
+		const float MirrorHeight = FMath::Max(Scale.Z * 100.f, 1.f);
+		// Frame the mirror itself from the reflected eye position. This keeps the
+		// reflection cropped to the mirror (no ceiling/sky leaking into its top
+		// edge) and independent of the player's current field of view.
+		const FVector Forward = (P - RefPos).GetSafeNormal();
+		FVector UpHint = FVector::UpVector;
+		FVector Up = UpHint - Forward * FVector::DotProduct(UpHint, Forward);
+		if (Up.SizeSquared() < 1e-4f)
+		{
+			Up = FRotationMatrix(CamRot).GetUnitAxis(EAxis::Z);
+		}
+		Up.Normalize();
+		const FRotator CapRot = FRotationMatrix::MakeFromXZ(Forward, Up).Rotator();
+		const FRotationMatrix Basis(CapRot);
+		const FVector Right = Basis.GetUnitAxis(EAxis::Y);
+		float MaxTanH = 0.f;
+		float MaxTanV = 0.f;
+		for (int32 Sy = -1; Sy <= 1; Sy += 2)
+		{
+			for (int32 Sz = -1; Sz <= 1; Sz += 2)
+			{
+				const FVector Corner = P + FVector(0.f, Sy * MirrorWidth * 0.5f, Sz * MirrorHeight * 0.5f);
+				const FVector V = Corner - RefPos;
+				const float Depth = FVector::DotProduct(V, Forward);
+				if (Depth > 1.f)
+				{
+					MaxTanH = FMath::Max(MaxTanH, FMath::Abs(FVector::DotProduct(V, Right)) / Depth);
+					MaxTanV = FMath::Max(MaxTanV, FMath::Abs(FVector::DotProduct(V, Up)) / Depth);
+				}
+			}
+		}
+		const float Aspect = MirrorWidth / MirrorHeight;
+		const float TanHalfFov = FMath::Max(MaxTanH, MaxTanV * Aspect) * 1.02f;
+		Cap->SetWorldLocationAndRotation(RefPos, CapRot);
+		Cap->FOVAngle = FMath::Clamp(FMath::RadiansToDegrees(2.f * FMath::Atan(FMath::Max(TanHalfFov, 0.03f))), 8.f, 120.f);
 		Cap->CaptureScene();
 	}
 }
@@ -1663,7 +1765,16 @@ void ANWSStoryPlayerController::TickHouse(float DeltaSeconds)
 			bHousePantStarted = true;
 			if (PantSound)
 			{
-				PantAudio = UGameplayStatics::SpawnSound2D(this, PantSound, 0.92f, 1.f, 0.f, nullptr, false, false);
+				PantAudio = UGameplayStatics::SpawnSound2D(this, PantSound, 0.30f, 1.f, 0.f, nullptr, false, false);
+			}
+		}
+		if (!bHouseVoiceStarted && HouseTime >= StoryVoiceStartTime)
+		{
+			bHouseVoiceStarted = true;
+			if (VoiceSound)
+			{
+				VoiceAudio = UGameplayStatics::SpawnSound2D(this, VoiceSound, 1.0f, 1.f, 0.f, nullptr, false, false);
+				UE_LOG(LogNWS, Log, TEXT("NWS STORY: waking voiceover started (Каждый день одно и то же.)."));
 			}
 		}
 		if (HouseTime >= HouseWakeDuration)
@@ -1673,6 +1784,7 @@ void ANWSStoryPlayerController::TickHouse(float DeltaSeconds)
 			{
 				StoryPawn->SetWakeView(false, FVector::ZeroVector, FRotator::ZeroRotator);
 				StoryPawn->SetActorRotation(FRotator::ZeroRotator);
+				StoryPawn->SetMirrorBodyVisible(true);
 			}
 			SetControlRotation(FRotator::ZeroRotator);
 			if (UCharacterMovementComponent* Movement = StoryPawn->GetCharacterMovement())
@@ -1682,16 +1794,12 @@ void ANWSStoryPlayerController::TickHouse(float DeltaSeconds)
 			}
 			UE_LOG(LogNWS, Log, TEXT("NWS STORY: wake sequence finished; house controls enabled."));
 		}
+		UpdateHouseMirrors();
 		UpdateHouseHudSnapshot();
 		StoryHudWidget->Invalidate(EInvalidateWidgetReason::Paint);
 		return;
 	}
 
-	if (WasInputKeyJustPressed(EKeys::Escape))
-	{
-		ReturnToMainMenu();
-		return;
-	}
 	if (bDevHouseTour)
 	{
 		UpdateDevHouseTour(DeltaSeconds);
@@ -1706,8 +1814,9 @@ void ANWSStoryPlayerController::TickHouse(float DeltaSeconds)
 	if (MouseX != 0.f || MouseY != 0.f)
 	{
 		FRotator R = GetControlRotation();
-		R.Yaw += MouseX * HouseMouseSens;
-		R.Pitch = FMath::Clamp(FRotator::NormalizeAxis(R.Pitch) + MouseY * HouseMouseSens, -72.f, 72.f);
+		const float Sensitivity = HouseMouseSens * MouseSensitivityScale;
+		R.Yaw += MouseX * Sensitivity;
+		R.Pitch = FMath::Clamp(FRotator::NormalizeAxis(R.Pitch) + MouseY * Sensitivity, -72.f, 72.f);
 		R.Roll = 0.f;
 		SetControlRotation(R);
 	}
@@ -1810,7 +1919,7 @@ void ANWSStoryPlayerController::UpdateDevHouseTour(float DeltaSeconds)
 	static const FTourStop Stops[] = {
 		{TEXT("bedroom_from_door"), FVector(430.f, 200.f, 158.f), FVector(140.f, 280.f, 60.f)},
 		{TEXT("bedroom_desk_window"), FVector(300.f, 250.f, 158.f), FVector(360.f, 45.f, 105.f)},
-		{TEXT("bedroom_mirror"), FVector(320.f, 290.f, 158.f), FVector(493.f, 232.f, 165.f)},
+		{TEXT("bedroom_mirror"), FVector(320.f, 250.f, 158.f), FVector(493.f, 232.f, 165.f)},
 		{TEXT("hall"), FVector(650.f, 140.f, 158.f), FVector(650.f, 420.f, 105.f)},
 		{TEXT("kitchen_island"), FVector(590.f, 560.f, 158.f), FVector(330.f, 780.f, 85.f)},
 		{TEXT("kitchen_sink"), FVector(470.f, 760.f, 158.f), FVector(140.f, 1090.f, 95.f)},
@@ -1819,7 +1928,7 @@ void ANWSStoryPlayerController::UpdateDevHouseTour(float DeltaSeconds)
 		{TEXT("living_sofa"), FVector(1380.f, 920.f, 158.f), FVector(1180.f, 780.f, 75.f)},
 		{TEXT("parents_room"), FVector(865.f, 360.f, 158.f), FVector(1055.f, 115.f, 68.f)},
 		{TEXT("bathroom"), FVector(1425.f, 385.f, 158.f), FVector(1490.f, 170.f, 85.f)},
-		{TEXT("bathroom_vanity"), FVector(1470.f, 250.f, 158.f), FVector(1308.f, 315.f, 150.f)},
+		{TEXT("bathroom_vanity"), FVector(1470.f, 315.f, 158.f), FVector(1308.f, 315.f, 150.f)},
 		{TEXT("toilet"), FVector(825.f, 552.f, 158.f), FVector(975.f, 468.f, 52.f)},
 		{TEXT("front_yard"), FVector(720.f, -620.f, 165.f), FVector(720.f, -10.f, 120.f)},
 		{TEXT("street"), FVector(980.f, -1180.f, 170.f), FVector(800.f, -50.f, 135.f)},

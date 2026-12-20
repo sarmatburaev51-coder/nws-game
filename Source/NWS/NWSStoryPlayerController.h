@@ -13,6 +13,7 @@ class ASkeletalMeshActor;
 class ASceneCapture2D;
 class UTextureRenderTarget2D;
 class UMaterialInstanceDynamic;
+class SNWSStoryPause;
 
 /** Per-frame state consumed by the code-painted story HUD. */
 struct FStoryHudSnapshot
@@ -29,6 +30,8 @@ struct FStoryHudSnapshot
 	bool bCarryingItem = false;
 	bool bChargingThrow = false;
 	float ThrowCharge = 0.f;
+	FString SubtitleText;
+	float SubtitleAlpha = 0.f;
 };
 
 /**
@@ -71,6 +74,12 @@ private:
 	void UpdateHouseMirrors();
 	void UpdateHouseWakeCamera(float Time);
 	void UpdateDevHouseTour(float DeltaSeconds);
+	void LoadStorySettings();
+	void SaveStorySettings();
+	void ApplyStorySettings();
+	void OpenStoryPause();
+	void CloseStoryPause();
+	void ExitStoryFromPause();
 
 	UPROPERTY()
 	TObjectPtr<ANWSStoryPawn> StoryPawn;
@@ -109,6 +118,12 @@ private:
 	TObjectPtr<UAudioComponent> PantAudio;
 
 	UPROPERTY()
+	TObjectPtr<USoundBase> VoiceSound;
+
+	UPROPERTY()
+	TObjectPtr<UAudioComponent> VoiceAudio;
+
+	UPROPERTY()
 	TArray<TObjectPtr<AActor>> HousePickables;
 
 	UPROPERTY()
@@ -127,6 +142,7 @@ private:
 	TArray<TObjectPtr<UMaterialInstanceDynamic>> MirrorMaterials;
 
 	TSharedPtr<SNWSStoryHud> StoryHudWidget;
+	TSharedPtr<SNWSStoryPause> PauseMenuWidget;
 	FStoryHudSnapshot HudSnapshot;
 
 	enum class EStoryAimTarget : uint8
@@ -155,6 +171,7 @@ private:
 	bool bHouseChargingThrow = false;
 	bool bDevAutoHouse = false;
 	bool bDevHouseStartedWalk = false;
+	bool bHouseVoiceStarted = false;
 	int32 AimedHouseIndex = INDEX_NONE;
 	int32 DevHouseStop = 0;
 	float HouseTime = 0.f;
@@ -165,4 +182,9 @@ private:
 	TArray<FVector> MirrorCenters;
 	TArray<FVector> MirrorNormals;
 	bool bDevHouseTour = false;
+	bool bPauseMenuOpen = false;
+	float PauseToggleGuard = 0.f;
+	float MouseSensitivityScale = 1.f;
+	float StoryMasterVolume = 0.9f;
+	float StoryFieldOfView = 86.f;
 };

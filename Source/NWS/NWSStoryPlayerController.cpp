@@ -34,7 +34,9 @@
 #include "Misc/Parse.h"
 #include "NWS.h"
 #include "NWSStoryPawn.h"
+#include "SNWSStoryPause.h"
 #include "SNWSStoryHud.h"
+#include "Framework/Application/SlateApplication.h"
 #include "UObject/ConstructorHelpers.h"
 
 namespace
@@ -55,7 +57,7 @@ namespace
 	const float StoryHouseLoadTime = 6.50f;
 	const float StoryOpeningFadeSeconds = 3.0f;
 	const float StoryControlDelay = 1.3f;
-	const float MouseSensitivity = 0.085f;
+	const float MouseSensitivity = 0.24f;
 
 	float StorySmooth(float A, float B, float X)
 	{
@@ -127,6 +129,8 @@ ANWSStoryPlayerController::ANWSStoryPlayerController()
 {
 	PrimaryActorTick.bCanEverTick = true;
 	PrimaryActorTick.bStartWithTickEnabled = true;
+	PrimaryActorTick.bTickEvenWhenPaused = true;
+	bShouldPerformFullTickWhenPaused = true;
 
 	static ConstructorHelpers::FObjectFinder<USoundBase> WindFinder(TEXT("/Game/NWS/Story/SW_StoryWind.SW_StoryWind"));
 	if (WindFinder.Succeeded()) { WindSound = WindFinder.Object; }
@@ -138,6 +142,8 @@ ANWSStoryPlayerController::ANWSStoryPlayerController()
 	if (StabFinder.Succeeded()) { StabSound = StabFinder.Object; }
 	static ConstructorHelpers::FObjectFinder<USoundBase> PantFinder(TEXT("/Game/NWS/Story/SW_StoryPant.SW_StoryPant"));
 	if (PantFinder.Succeeded()) { PantSound = PantFinder.Object; }
+	static ConstructorHelpers::FObjectFinder<USoundBase> VoiceFinder(TEXT("/Game/NWS/Story/SW_StoryVoiceWake.SW_StoryVoiceWake"));
+	if (VoiceFinder.Succeeded()) { VoiceSound = VoiceFinder.Object; }
 }
 
 void ANWSStoryPlayerController::BeginPlay()
@@ -147,6 +153,7 @@ void ANWSStoryPlayerController::BeginPlay()
 	{
 		return;
 	}
+	LoadStorySettings();
 
 	bShowMouseCursor = false;
 	FInputModeGameOnly InputMode;
@@ -162,6 +169,7 @@ void ANWSStoryPlayerController::BeginPlay()
 	BuildStoryWorld();
 	SpawnStoryPawn();
 	CreateStoryHud();
+	ApplyStorySettings();
 
 	if (WindSound)
 	{
@@ -174,6 +182,16 @@ void ANWSStoryPlayerController::BeginPlay()
 
 void ANWSStoryPlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	if (PauseMenuWidget.IsValid() && GEngine && GEngine->GameViewport)
+	{
+		GEngine->GameViewport->RemoveViewportWidgetContent(PauseMenuWidget.ToSharedRef());
+	}
+	PauseMenuWidget.Reset();
+	if (bPauseMenuOpen)
+	{
+		bPauseMenuOpen = false;
+		UGameplayStatics::SetGamePaused(this, false);
+	}
 	if (StoryHudWidget.IsValid() && GEngine && GEngine->GameViewport)
 	{
 		GEngine->GameViewport->RemoveViewportWidgetContent(StoryHudWidget.ToSharedRef());
@@ -185,7 +203,7 @@ void ANWSStoryPlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason
 
 void ANWSStoryPlayerController::StopStoryAudio()
 {
-	for (UAudioComponent* Audio : { WindAudio.Get(), TensionAudio.Get(), KillMusicAudio.Get(), PantAudio.Get() })
+	for (UAudioComponent* Audio : { WindAudio.Get(), TensionAudio.Get(), KillMusicAudio.Get(), PantAudio.Get(), VoiceAudio.Get() })
 	{
 		if (Audio)
 		{
@@ -197,6 +215,7 @@ void ANWSStoryPlayerController::StopStoryAudio()
 	TensionAudio = nullptr;
 	KillMusicAudio = nullptr;
 	PantAudio = nullptr;
+	VoiceAudio = nullptr;
 }
 
 void ANWSStoryPlayerController::BuildStoryWorld()
@@ -679,6 +698,20 @@ void ANWSStoryPlayerController::UpdateHudSnapshot()
 void ANWSStoryPlayerController::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+	if (PauseToggleGuard > 0.f)
+	{
+		PauseToggleGuard = FMath::Max(0.f, PauseToggleGuard - DeltaSeconds);
+	}
+	if (!bPauseMenuOpen && PauseToggleGuard <= 0.f && !bReturningToMenu && !bHouseTransitionRequested
+		&& StoryPawn && StoryHudWidget.IsValid() && WasInputKeyJustPressed(EKeys::Escape))
+	{
+		OpenStoryPause();
+		return;
+	}
+	if (bPauseMenuOpen)
+	{
+		return;
+	}
 	if (bHouseMode)
 	{
 		TickHouse(DeltaSeconds);
@@ -708,8 +741,9 @@ void ANWSStoryPlayerController::Tick(float DeltaSeconds)
 		if (MouseX != 0.f || MouseY != 0.f)
 		{
 			FRotator Rotation = GetControlRotation();
-			Rotation.Yaw += MouseX * MouseSensitivity;
-			Rotation.Pitch = FMath::Clamp(FRotator::NormalizeAxis(Rotation.Pitch) + MouseY * MouseSensitivity, -68.f, 62.f);
+			const float Sensitivity = MouseSensitivity * MouseSensitivityScale;
+			Rotation.Yaw += MouseX * Sensitivity;
+			Rotation.Pitch = FMath::Clamp(FRotator::NormalizeAxis(Rotation.Pitch) + MouseY * Sensitivity, -68.f, 62.f);
 			Rotation.Roll = 0.f;
 			SetControlRotation(Rotation);
 		}
@@ -747,11 +781,6 @@ void ANWSStoryPlayerController::Tick(float DeltaSeconds)
 			{
 				BeginStab();
 			}
-		}
-		if (!bStabStarted && WasInputKeyJustPressed(EKeys::Escape))
-		{
-			ReturnToMainMenu();
-			return;
 		}
 	}
 

@@ -250,6 +250,14 @@ void ANWSStoryPawn::SetMirrorBodyVisible(bool bVisible)
 	}
 }
 
+void ANWSStoryPawn::SetFirstPersonFOV(float FOV)
+{
+	if (FirstPersonCamera)
+	{
+		FirstPersonCamera->SetFieldOfView(FMath::Clamp(FOV, 60.f, 110.f));
+	}
+}
+
 void ANWSStoryPawn::SetMirrorBodyWalking(bool bWalking)
 {
 	if (bMirrorBodyWalking == bWalking || !MirrorBody)

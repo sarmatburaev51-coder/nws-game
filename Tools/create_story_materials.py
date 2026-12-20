@@ -107,19 +107,36 @@ def make_mirror_material():
     name = "M_StoryMirror"
     path = DEST + "/" + name
     if unreal.EditorAssetLibrary.does_asset_exist(path):
-        log("material already exists: " + name)
-        return
+        unreal.EditorAssetLibrary.delete_asset(path)
     mat = ASSET_TOOLS.create_asset(name, DEST, unreal.Material, unreal.MaterialFactoryNew())
     if mat is None:
         log("could not create mirror material")
         return
-    sample = MEL.create_material_expression(mat, unreal.MaterialExpressionTextureSampleParameter2D, -420, 0)
+    # The planar capture camera sits behind the mirror, which is a normal
+    # right-handed camera. Flip U so the rendered image matches a real mirror
+    # instead of reading left-to-right like a window.
+    uv = MEL.create_material_expression(mat, unreal.MaterialExpressionTextureCoordinate, -980, 40)
+    neg = MEL.create_material_expression(mat, unreal.MaterialExpressionConstant2Vector, -980, 170)
+    neg.set_editor_property("r", -1.0)
+    neg.set_editor_property("g", 1.0)
+    mul = MEL.create_material_expression(mat, unreal.MaterialExpressionMultiply, -740, 80)
+    add = MEL.create_material_expression(mat, unreal.MaterialExpressionAdd, -560, 80)
+    one = MEL.create_material_expression(mat, unreal.MaterialExpressionConstant2Vector, -740, 200)
+    one.set_editor_property("r", 1.0)
+    one.set_editor_property("g", 0.0)
+    uv_mul = MEL.connect_material_expressions(uv, "", mul, "A")
+    neg_mul = MEL.connect_material_expressions(neg, "", mul, "B")
+    mul_add = MEL.connect_material_expressions(mul, "", add, "A")
+    one_add = MEL.connect_material_expressions(one, "", add, "B")
+    sample = MEL.create_material_expression(mat, unreal.MaterialExpressionTextureSampleParameter2D, -340, 0)
     sample.set_editor_property("parameter_name", "MirrorTexture")
+    add_uv = MEL.connect_material_expressions(add, "", sample, "UVs")
+    log("mirror UV links: %s %s %s %s %s" % (uv_mul, neg_mul, mul_add, one_add, add_uv))
     mat.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
     MEL.connect_material_property(sample, "RGB", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
     MEL.recompile_material(mat)
     unreal.EditorAssetLibrary.save_loaded_asset(mat)
-    log("created mirror material")
+    log("created mirror material (horizontally corrected)")
 
 
 make_mirror_material()
