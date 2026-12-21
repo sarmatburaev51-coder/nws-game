@@ -170,7 +170,7 @@ void SNWSStoryChapters::Construct(const FArguments& InArgs)
 						+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Bottom)
 						[
 							SNew(STextBlock)
-							.Text(FText::FromString(TEXT("ДОСТУПНО")))
+							.Text(FText::FromString(TEXT("ЗАВЕРШЕНО НА 100%")))
 							.Font(StoryFont("Bold", 9.5f, 180))
 							.ColorAndOpacity_Lambda([Hovered]()
 							{
