@@ -65,6 +65,7 @@ void SNWSLobbyRoom::Construct(const FArguments& InArgs)
 	BackdropBrush = InArgs._BackdropBrush;
 	OnStart = InArgs._OnStart;
 	OnLeave = InArgs._OnLeave;
+	OnCopyInvite = InArgs._OnCopyInvite;
 	OnUiClick = InArgs._OnUiClick;
 	OnUiHover = InArgs._OnUiHover;
 
@@ -313,6 +314,72 @@ void SNWSLobbyRoom::Construct(const FArguments& InArgs)
 						.AutoHeight()
 						.Padding(0.f, 12.f, 0.f, 0.f)
 						[
+							SAssignNew(InviteSectionBox, SBox)
+							.Visibility(EVisibility::Collapsed)
+							[
+								SNew(SBorder)
+								.BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
+								.BorderBackgroundColor(NWSStyle::AccentDim())
+								.Padding(FMargin(1.f))
+								[
+									SNew(SBorder)
+									.BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
+									.BorderBackgroundColor(NWSStyle::PanelFill(0.9f))
+									.Padding(FMargin(14.f, 10.f))
+									[
+										SNew(SVerticalBox)
+										+ SVerticalBox::Slot()
+										.AutoHeight()
+										[
+											SNew(STextBlock)
+											.Text(FText::FromString(TEXT("ОНЛАЙН-ПРИГЛАШЕНИЕ")))
+											.Font(NWSStyle::Font("Bold", 10.f, 150))
+											.ColorAndOpacity(FSlateColor(NWSStyle::TextLight()))
+										]
+										+ SVerticalBox::Slot()
+										.AutoHeight()
+										.Padding(0.f, 4.f, 0.f, 0.f)
+										[
+											SAssignNew(OnlineStatusText, STextBlock)
+											.Text(FText::GetEmpty())
+											.Font(NWSStyle::Font("Regular", 9.f, 70))
+											.ColorAndOpacity(FSlateColor(NWSStyle::TextDim()))
+											.AutoWrapText(true)
+										]
+										+ SVerticalBox::Slot()
+										.AutoHeight()
+										.Padding(0.f, 6.f, 0.f, 0.f)
+										[
+											SAssignNew(InternetInviteText, STextBlock)
+											.Text(FText::GetEmpty())
+											.Font(NWSStyle::Font("Bold", 16.f, 130))
+											.ColorAndOpacity(FSlateColor(NWSStyle::AccentBright()))
+										]
+										+ SVerticalBox::Slot()
+										.AutoHeight()
+										.Padding(0.f, 8.f, 0.f, 0.f)
+										[
+											SAssignNew(InviteCopyBox, SBox)
+											.Visibility(EVisibility::Collapsed)
+											[
+												MakeRoomButton(
+													FText::FromString(TEXT("СКОПИРОВАТЬ КОД")),
+													FOnClicked::CreateLambda([this]()
+													{
+														OnCopyInvite.ExecuteIfBound();
+														return FReply::Handled();
+													}),
+													230.f, 36.f, 10.f)
+											]
+										]
+									]
+								]
+							]
+						]
+						+ SVerticalBox::Slot()
+						.AutoHeight()
+						.Padding(0.f, 12.f, 0.f, 0.f)
+						[
 							SNew(STextBlock)
 							.Text(FText::FromString(TEXT("\u041B\u041E\u0411\u0411\u0418 \u0412\u0418\u0414\u041D\u041E \u0412 \u041B\u041E\u041A\u0410\u041B\u042C\u041D\u041E\u0419 \u0421\u0415\u0422\u0418.  \u041F\u041E\u0420\u0422 7777.")))
 							.Font(NWSStyle::Font("Regular", 9.f, 80))
@@ -331,7 +398,9 @@ void SNWSLobbyRoom::UpdateRoom(
 	const TArray<FString>& InPlayers,
 	bool bInLocalIsHost,
 	bool bInCountdownActive,
-	int32 InCountdownSeconds)
+	int32 InCountdownSeconds,
+	const FString& InInternetInvite,
+	const FString& InInternetStatus)
 {
 	LobbyName = InLobbyName;
 	MaxPlayers = FMath::Max(InMaxPlayers, 2);
@@ -404,7 +473,24 @@ void SNWSLobbyRoom::UpdateRoom(
 						.Font(NWSStyle::Font("Regular", 13.f, 60))
 						.ColorAndOpacity(FSlateColor(LineColor))
 					]
-				];
+			];
 		}
+	}
+
+	if (InviteSectionBox.IsValid())
+	{
+		InviteSectionBox->SetVisibility(bLocalIsHost ? EVisibility::Visible : EVisibility::Collapsed);
+	}
+	if (OnlineStatusText.IsValid())
+	{
+		OnlineStatusText->SetText(FText::FromString(InInternetStatus));
+	}
+	if (InternetInviteText.IsValid())
+	{
+		InternetInviteText->SetText(FText::FromString(InInternetInvite));
+	}
+	if (InviteCopyBox.IsValid())
+	{
+		InviteCopyBox->SetVisibility(bLocalIsHost && !InInternetInvite.IsEmpty() ? EVisibility::Visible : EVisibility::Collapsed);
 	}
 }

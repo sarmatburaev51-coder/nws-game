@@ -1,4 +1,5 @@
 #include "NWSPlayerController.h"
+#include <stdio.h>
 
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
@@ -14,6 +15,7 @@
 #include "GameFramework/PlayerStart.h"
 #include "GenericPlatform/GenericPlatformHttp.h"
 #include "HAL/PlatformProcess.h"
+#include "HAL/PlatformApplicationMisc.h"
 #include "HttpModule.h"
 #include "InputCoreTypes.h"
 #include "Interfaces/IHttpRequest.h"
@@ -457,7 +459,7 @@ void ANWSPlayerController::ShowMainMenu()
 	Menu->FocusPlayButton();
 	StartMenuMusic();
 
-	UE_LOG(LogNWS, Log, TEXT("NWS: Main menu is ready (version 5.15 ALPHA)."));
+	UE_LOG(LogNWS, Log, TEXT("NWS: Main menu is ready (version 5.16 ALPHA)."));
 }
 
 void ANWSPlayerController::HideMainMenu()
@@ -1862,6 +1864,7 @@ void ANWSPlayerController::UpdateLobbyBrowserUi()
 	{
 		return;
 	}
+	Net->PollRelay();
 
 	const TArray<FNWSLobbyListEntry>& Entries = Net->GetLobbyEntries();
 	FString Signature = FString::Printf(
@@ -1900,6 +1903,7 @@ void ANWSPlayerController::ShowLobbyRoom()
 		.BackdropBrush(NWSStyle::MakeImageBrush(BackdropCleanTexture))
 		.OnStart(FSimpleDelegate::CreateUObject(this, &ANWSPlayerController::HandleHostStartPressed))
 		.OnLeave(FSimpleDelegate::CreateUObject(this, &ANWSPlayerController::HandleLeaveLobbyPressed))
+		.OnCopyInvite(FSimpleDelegate::CreateUObject(this, &ANWSPlayerController::HandleCopyInviteCode))
 		.OnUiClick(FSimpleDelegate::CreateUObject(this, &ANWSPlayerController::PlayUiClickSound))
 		.OnUiHover(FSimpleDelegate::CreateUObject(this, &ANWSPlayerController::PlayUiHoverSound));
 
@@ -1925,6 +1929,14 @@ void ANWSPlayerController::ShowLobbyRoom()
 
 void ANWSPlayerController::UpdateLobbyRoomUi()
 {
+	{
+		FILE* DebugFile = nullptr;
+		if (fopen_s(&DebugFile, "C:/Users/BushidoPC/AppData/Local/Temp/NWS_Relay_StepC_UpdateRoom.txt", "a") == 0 && DebugFile)
+		{
+			fputs("UpdateLobbyRoomUi\n", DebugFile);
+			fclose(DebugFile);
+		}
+	}
 	if (!LobbyRoomWidget.IsValid() || !GetWorld())
 	{
 		return;
@@ -1965,6 +1977,13 @@ void ANWSPlayerController::UpdateLobbyRoomUi()
 	}
 
 	const bool bLocalHost = LocalState && LocalState->bIsHost;
+	UNWSNetworkSubsystem* Net = GetNetworkSubsystem();
+	if (Net)
+	{
+		Net->PollRelay();
+	}
+	const FString InternetInvite = Net ? Net->GetInternetInvite() : FString();
+	const FString InternetStatus = (Net && bLocalHost) ? Net->GetInternetStatusText() : FString();
 	FString Signature = FString::Printf(
 		TEXT("%s|%d|%d|%d|%d"),
 		*State->LobbyName,
@@ -1972,6 +1991,7 @@ void ANWSPlayerController::UpdateLobbyRoomUi()
 		bLocalHost ? 1 : 0,
 		State->bCountdownActive ? 1 : 0,
 		State->CountdownSeconds);
+	Signature += FString::Printf(TEXT("|%s|%s"), *InternetInvite, *InternetStatus);
 	Signature += FString::Join(Lines, TEXT("~"));
 
 	if (Signature == LobbyRoomSignature)
@@ -1986,7 +2006,22 @@ void ANWSPlayerController::UpdateLobbyRoomUi()
 		Lines,
 		bLocalHost,
 		State->bCountdownActive,
-		State->CountdownSeconds);
+		State->CountdownSeconds,
+		InternetInvite,
+		InternetStatus);
+}
+
+void ANWSPlayerController::HandleCopyInviteCode()
+{
+	if (UNWSNetworkSubsystem* Net = GetNetworkSubsystem())
+	{
+		const FString Invite = Net->GetInternetInvite();
+		if (!Invite.IsEmpty())
+		{
+			FPlatformApplicationMisc::ClipboardCopy(*Invite);
+			UE_LOG(LogNWS, Log, TEXT("NWS NET: Internet invite copied to clipboard (%s)."), *Invite);
+		}
+	}
 }
 
 void ANWSPlayerController::HandleHostStartPressed()

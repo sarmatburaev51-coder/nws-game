@@ -1,12 +1,33 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "HAL/PlatformProcess.h"
 #include "Interfaces/OnlineSessionInterface.h"
 #include "OnlineSessionSettings.h"
 #include "Subsystems/GameInstanceSubsystem.h"
 #include "NWSNetworkSubsystem.generated.h"
 
 class APlayerController;
+
+/** State of the out-of-process Internet bridge (NWSRelay.exe).
+ *  Host mode: NAT hole-punch host, invite code in Invite.
+ *  Connect mode: joins an invite, then opens 127.0.0.1:LocalPort for Unreal.
+ */
+struct FNWSNetworkRelayState
+{
+	FString Mode;
+	FString InfoPath;
+	FString StopPath;
+	FString Invite;
+	FString Status;
+	FString Detail;
+	int32 LocalPort = 0;
+	bool bReady = false;
+	bool bOpenSent = false;
+	double StartedAt = 0.0;
+	FProcHandle Process;
+	TWeakObjectPtr<APlayerController> RequestingPC;
+};
 
 /** One lobby as seen by the browser. */
 struct FNWSLobbyListEntry
@@ -35,6 +56,19 @@ public:
 	void TravelToGameplay(int32 PlayerCount);
 	void EndHostedSession();
 	void DestroyLocalSession();
+	virtual void Deinitialize() override;
+
+	/** True when Address is an Internet invite code (NWS3-...). */
+	static bool IsInternetInvite(const FString& Address);
+
+	/** Host relay controls. StartInternetHosting is called automatically for a new LAN-backed lobby. */
+	void StartInternetHosting();
+	void StopRelay();
+	void PollRelay();
+	const FString& GetInternetInvite() const;
+	bool IsInternetInviteReady() const;
+	FString GetInternetStatusText() const;
+	bool IsRelayActive() const { return Relay.IsValid(); }
 
 	bool IsSearchInProgress() const { return bSearchInProgress; }
 	bool IsHostingLobby() const { return bHosting; }
@@ -52,6 +86,9 @@ private:
 	void OnCreateSessionComplete(FName SessionName, bool bWasSuccessful);
 	void OnFindSessionsComplete(bool bWasSuccessful);
 	void OnJoinSessionComplete(FName SessionName, EOnJoinSessionCompleteResult::Type Result);
+	bool StartRelayClient(const FString& Invite, APlayerController* RequestingPC);
+	FString FindRelayExecutable() const;
+	FString MakeRelayPath(const TCHAR* FileName) const;
 
 	FString PendingLobbyName;
 	FString PendingHostName;
@@ -72,4 +109,6 @@ private:
 	bool bHosting = false;
 	bool bCreateInProgress = false;
 	bool bJoinInProgress = false;
+
+	TSharedPtr<FNWSNetworkRelayState> Relay;
 };

@@ -203,7 +203,7 @@ void SNWSLobbyBrowser::Construct(const FArguments& InArgs)
 	BackdropBrush = InArgs._BackdropBrush;
 
 	LobbyNameInput = InArgs._InitialLobbyName.TrimStartAndEnd().Left(32);
-	DirectAddressInput = TEXT("127.0.0.1:7777");
+	DirectAddressInput.Reset();
 	SelectedMaxPlayers = 2;
 
 	ChildSlot
@@ -525,7 +525,7 @@ void SNWSLobbyBrowser::Construct(const FArguments& InArgs)
 									.AutoHeight()
 									[
 										SNew(STextBlock)
-										.Text(FText::FromString(TEXT("\u041F\u041E\u0414\u041A\u041B\u042E\u0427\u0418\u0422\u042C\u0421\u042F \u041F\u041E IP")))
+											.Text(FText::FromString(TEXT("ПОДКЛЮЧИТЬСЯ ПО КОДУ")))
 										.Font(NWSStyle::Font("Bold", 12.f, 120))
 										.ColorAndOpacity(FSlateColor(NWSStyle::TextLight()))
 									]
@@ -534,7 +534,7 @@ void SNWSLobbyBrowser::Construct(const FArguments& InArgs)
 									.Padding(0.f, 3.f, 0.f, 7.f)
 									[
 										SNew(STextBlock)
-										.Text(FText::FromString(TEXT("\u041F\u0420\u042F\u041C\u041E\u0415 \u041F\u041E\u0414\u041A\u041B\u042E\u0427\u0415\u041D\u0418\u0415  \u00B7  \u041F\u041E\u0420\u0422 7777")))
+											.Text(FText::FromString(TEXT("ИНТЕРНЕТ-КОД ИЛИ LAN IP:7777")))
 										.Font(NWSStyle::Font("Regular", 8.5f, 80))
 										.ColorAndOpacity(FSlateColor(NWSStyle::TextDim()))
 									]
@@ -548,7 +548,7 @@ void SNWSLobbyBrowser::Construct(const FArguments& InArgs)
 											SAssignNew(DirectAddressBox, SEditableTextBox)
 											.Style(&GetLobbyEditStyle())
 											.Font(NWSStyle::Font("Regular", 11.f, 30))
-											.HintText(FText::FromString(TEXT("IP:\u041F\u041E\u0420\u0422")))
+											.HintText(FText::FromString(TEXT("NWS3-...  или  192.168.0.10:7777")))
 											.Text(FText::FromString(DirectAddressInput))
 											.OnTextChanged(FOnTextChanged::CreateLambda([this](const FText& NewText)
 											{

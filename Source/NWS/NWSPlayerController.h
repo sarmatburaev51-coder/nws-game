@@ -126,6 +126,7 @@ private:
 	void HandleLobbyDirectConnect(const FString& Address);
 	void HandleHostStartPressed();
 	void HandleLeaveLobbyPressed();
+	void HandleCopyInviteCode();
 	void ShowLobbyRoom();
 	void UpdateLobbyBrowserUi();
 	void UpdateLobbyRoomUi();

@@ -12,6 +12,7 @@ public class NWS : ModuleRules
 			"CoreUObject",
 			"Engine",
 			"InputCore",
+			"ApplicationCore",
 			"EnhancedInput",
 			"HTTP",
 			"Json",
