@@ -153,6 +153,7 @@ void SNWSProfilePanel::Construct(const FArguments& InArgs)
 	OnClose = InArgs._OnClose;
 	OnSaveProfile = InArgs._OnSaveProfile;
 	OnGameJoltLogin = InArgs._OnGameJoltLogin;
+	OnRedeemPromo = InArgs._OnRedeemPromo;
 	OnGameJoltLogout = InArgs._OnGameJoltLogout;
 	OnOpenGameJoltRegistration = InArgs._OnOpenGameJoltRegistration;
 	OnOpenGameJoltSite = InArgs._OnOpenGameJoltSite;
@@ -283,7 +284,7 @@ void SNWSProfilePanel::Construct(const FArguments& InArgs)
 							.VAlign(VAlign_Center)
 							[
 								SNew(STextBlock)
-								.Text(FText::FromString(TEXT("\u0412\u0415\u0420\u0421\u0418\u042F 5.5 ALPHA")))
+							.Text(FText::FromString(TEXT("\u0412\u0415\u0420\u0421\u0418\u042F 5.17 ALPHA")))
 								.Font(PanelFont("Bold", 12.f, 150))
 								.ColorAndOpacity(FSlateColor(PanelAccentBright))
 							]
@@ -632,6 +633,84 @@ void SNWSProfilePanel::Construct(const FArguments& InArgs)
 							]
 						]
 
+						// Promo code section (shared wallet with NWS Launcher).
+						+ SVerticalBox::Slot()
+						.AutoHeight()
+						.Padding(0.f, 16.f, 0.f, 0.f)
+						[
+							SNew(SBorder)
+							.BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
+							.BorderBackgroundColor(FLinearColor(0.23f, 0.035f, 0.028f, 1.0f))
+							.Padding(FMargin(14.f, 12.f))
+							[
+								SNew(SVerticalBox)
+								+ SVerticalBox::Slot()
+								.AutoHeight()
+								[
+									SNew(SHorizontalBox)
+									+ SHorizontalBox::Slot()
+									.FillWidth(1.f)
+									.VAlign(VAlign_Center)
+									[
+										SNew(STextBlock)
+										.Text(FText::FromString(TEXT("ПРОМОКОД")))
+										.Font(PanelFont("Bold", 12.f, 170))
+										.ColorAndOpacity(FSlateColor(PanelAccentBright))
+									]
+									+ SHorizontalBox::Slot()
+									.AutoWidth()
+									.VAlign(VAlign_Center)
+									[
+										SAssignNew(PromoSummaryText, STextBlock)
+										.Text(FText::FromString(TEXT("АКТИВИРОВАНО: 0  ·  БАЛЛОВ: 0")))
+										.Font(PanelFont("Bold", 10.f, 100))
+										.ColorAndOpacity(FSlateColor(PanelAccentBright))
+									]
+								]
+								+ SVerticalBox::Slot()
+								.AutoHeight()
+								.Padding(0.f, 8.f, 0.f, 0.f)
+								[
+									SNew(SHorizontalBox)
+									+ SHorizontalBox::Slot()
+									.FillWidth(1.f)
+									[
+										SAssignNew(PromoCodeBox, SEditableTextBox)
+										.Style(&GetPanelEditStyle())
+										.Font(PanelFont("Regular", 12.f))
+										.HintText(FText::FromString(TEXT("Введите промокод, например NWS2026")))
+										.OnTextChanged(FOnTextChanged::CreateLambda([this](const FText& NewText)
+										{
+											PromoCodeInput = NewText.ToString();
+										}))
+									]
+									+ SHorizontalBox::Slot()
+									.AutoWidth()
+									.Padding(10.f, 0.f, 0.f, 0.f)
+									[
+										MakePanelButton(
+											FText::FromString(TEXT("АКТИВИРОВАТЬ")),
+											FOnClicked::CreateLambda([this]()
+											{
+												OnRedeemPromo.ExecuteIfBound(PromoCodeInput.TrimStartAndEnd());
+												return FReply::Handled();
+											}),
+											220.f, 38.f)
+									]
+								]
+								+ SVerticalBox::Slot()
+								.AutoHeight()
+								.Padding(0.f, 7.f, 0.f, 0.f)
+								[
+									SAssignNew(PromoStatusText, STextBlock)
+									.Font(PanelFont("Regular", 10.5f))
+									.ColorAndOpacity(FSlateColor(PanelDim))
+									.AutoWrapText(true)
+									.WrapTextAt(930.f)
+								]
+							]
+						]
+
 						// Footer.
 						+ SVerticalBox::Slot()
 						.AutoHeight()
@@ -748,5 +827,32 @@ void SNWSProfilePanel::SetGameJoltAccountState(const FString& Message, bool bSig
 	{
 		GameJoltAccountText->SetText(FText::FromString(Message));
 		GameJoltAccountText->SetColorAndOpacity(FSlateColor(bSignedIn ? PanelAccentBright : PanelDim));
+	}
+}
+
+void SNWSProfilePanel::SetPromoState(int32 InRedeemedCount, int32 InPoints)
+{
+	if (PromoSummaryText.IsValid())
+	{
+		PromoSummaryText->SetText(FText::FromString(FString::Printf(
+			TEXT("АКТИВИРОВАНО: %d  ·  БАЛЛОВ: %d"), InRedeemedCount, InPoints)));
+	}
+}
+
+void SNWSProfilePanel::SetPromoStatus(const FString& Message, bool bError)
+{
+	if (PromoStatusText.IsValid())
+	{
+		PromoStatusText->SetText(FText::FromString(Message));
+		PromoStatusText->SetColorAndOpacity(FSlateColor(Message.IsEmpty() ? PanelDim : (bError ? PanelAccentBright : PanelSuccess)));
+	}
+}
+
+void SNWSProfilePanel::ClearPromoInput()
+{
+	PromoCodeInput.Reset();
+	if (PromoCodeBox.IsValid())
+	{
+		PromoCodeBox->SetText(FText::GetEmpty());
 	}
 }

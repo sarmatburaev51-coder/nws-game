@@ -36,6 +36,7 @@
 #include "NWSNetworkSubsystem.h"
 #include "NWSPlayerState.h"
 #include "NWSPhonePanel.h"
+#include "NWSPromo.h"
 #include "NWSProfileSave.h"
 #include "NWSPartPickup.h"
 #include "NWSShadowRules.h"
@@ -459,7 +460,7 @@ void ANWSPlayerController::ShowMainMenu()
 	Menu->FocusPlayButton();
 	StartMenuMusic();
 
-	UE_LOG(LogNWS, Log, TEXT("NWS: Main menu is ready (version 5.16.1 ALPHA)."));
+	UE_LOG(LogNWS, Log, TEXT("NWS: Main menu is ready (version 5.17 ALPHA)."));
 }
 
 void ANWSPlayerController::HideMainMenu()
@@ -844,6 +845,7 @@ void ANWSPlayerController::HandleProfile()
 		.OnClose(FSimpleDelegate::CreateUObject(this, &ANWSPlayerController::HandleCloseProfile))
 		.OnSaveProfile(FNWSProfileSaveRequested::CreateUObject(this, &ANWSPlayerController::HandleSaveProfile))
 		.OnGameJoltLogin(FNWSGameJoltLoginRequested::CreateUObject(this, &ANWSPlayerController::HandleGameJoltLogin))
+		.OnRedeemPromo(FNWSProfilePromoRequested::CreateUObject(this, &ANWSPlayerController::HandleRedeemPromoCode))
 		.OnGameJoltLogout(FSimpleDelegate::CreateUObject(this, &ANWSPlayerController::HandleGameJoltLogout))
 		.OnOpenGameJoltRegistration(FSimpleDelegate::CreateUObject(
 			this, &ANWSPlayerController::HandleOpenGameJoltRegistration))
@@ -856,6 +858,10 @@ void ANWSPlayerController::HandleProfile()
 	{
 		Panel->SetCurrentProfile(Profile->Nickname, Profile->NicknameColor);
 		Panel->SetStoredGameJoltCredentials(Profile->GameJoltUsername, Profile->GameJoltToken);
+	}
+	{
+		const FNWSPromoWallet PromoWallet = NWSPromo::LoadWallet();
+		Panel->SetPromoState(PromoWallet.Redeemed.Num(), PromoWallet.Points);
 	}
 
 	if (GEngine && GEngine->GameViewport)
@@ -1163,6 +1169,26 @@ void ANWSPlayerController::HandleSaveProfile(const FString& NewNickname, const F
 	}
 
 	UE_LOG(LogNWS, Log, TEXT("NWS: Profile saved (nickname=%s)."), *Profile->Nickname);
+}
+
+void ANWSPlayerController::HandleRedeemPromoCode(const FString& Code)
+{
+	PlayUiClickSound();
+	FString Message;
+	int32 TotalPoints = 0;
+	int32 RedeemedCount = 0;
+	const bool bSuccess = NWSPromo::Redeem(Code.TrimStartAndEnd(), Message, TotalPoints, RedeemedCount);
+	if (ProfileWidget.IsValid())
+	{
+		ProfileWidget->SetPromoStatus(Message, !bSuccess);
+		if (bSuccess)
+		{
+			const FNWSPromoWallet Wallet = NWSPromo::LoadWallet();
+			ProfileWidget->SetPromoState(Wallet.Redeemed.Num(), Wallet.Points);
+			ProfileWidget->ClearPromoInput();
+		}
+	}
+	UE_LOG(LogNWS, Log, TEXT("NWS PROMO: %s (%s)"), bSuccess ? TEXT("success") : TEXT("rejected"), *Message);
 }
 
 FString ANWSPlayerController::GetGameJoltAccountLabel() const

@@ -179,6 +179,7 @@ private:
 	void HandleSaveProfile(const FString& NewNickname, const FLinearColor& NewColor);
 	void HandleGameJoltLogin(const FString& Username, const FString& GameToken);
 	void HandleGameJoltLogout();
+	void HandleRedeemPromoCode(const FString& Code);
 	void HandleOpenGameJoltRegistration();
 	void HandleOpenGameJoltSite();
 	void SendGameJoltHttpRequest(const FString& Url, int32 RequestSerial, bool bUserLookup);
