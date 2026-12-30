@@ -180,11 +180,85 @@ void SNWSStoryChapters::Construct(const FArguments& InArgs)
 					]
 				]
 			]
+	];
+
+	TSharedPtr<bool> Hovered2 = MakeShared<bool>(false);
+	TSharedRef<SWidget> SecondChapter =
+		SNew(SBorder)
+		.BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
+		.BorderBackgroundColor(StoryRed)
+		.Padding(FMargin(2.f))
+		[
+			SNew(SBox)
+			.WidthOverride(216.f)
+			.HeightOverride(112.f)
+			[
+				SNew(SButton)
+				.ButtonStyle(&GetStoryChapterButtonStyle())
+				.ContentPadding(FMargin(0.f))
+				.OnHovered(FSimpleDelegate::CreateLambda([Hovered2, HoverSound = OnUiHover]()
+				{
+					*Hovered2 = true;
+					HoverSound.ExecuteIfBound();
+				}))
+				.OnUnhovered(FSimpleDelegate::CreateLambda([Hovered2]()
+				{
+					*Hovered2 = false;
+				}))
+				.OnClicked(FOnClicked::CreateLambda([Selected = OnChapterSelected, ClickSound = OnUiClick]()
+				{
+					ClickSound.ExecuteIfBound();
+					Selected.ExecuteIfBound(1);
+					return FReply::Handled();
+				}))
+				[
+					SNew(SBorder)
+					.BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
+					.BorderBackgroundColor_Lambda([Hovered2]()
+					{
+						return *Hovered2
+							? FLinearColor(0.70f, 0.022f, 0.018f, 1.0f)
+							: FLinearColor(0.035f, 0.010f, 0.010f, 1.0f);
+					})
+					.Padding(FMargin(16.f, 11.f))
+					[
+						SNew(SOverlay)
+						+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Top)
+						[
+							SNew(STextBlock)
+							.Text(FText::FromString(TEXT("ГЛАВА 02")))
+							.Font(StoryFont("Bold", 11.f, 140))
+							.ColorAndOpacity_Lambda([Hovered2]()
+							{
+								return FSlateColor(*Hovered2 ? FLinearColor(1.f, 0.89f, 0.85f, 1.f) : FLinearColor(0.72f, 0.08f, 0.065f, 1.0f));
+							})
+						]
+						+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Center)
+						[
+							SNew(STextBlock)
+							.Text(FText::FromString(TEXT("никого нет.")))
+							.Font(StoryFont("Italic", 20.f, 10))
+							.ColorAndOpacity(FSlateColor(StoryPaper))
+						]
+						+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Bottom)
+						[
+							SNew(STextBlock)
+							.Text(FText::FromString(TEXT("ДОСТУПНО")))
+							.Font(StoryFont("Bold", 9.5f, 180))
+							.ColorAndOpacity_Lambda([Hovered2]()
+							{
+								return FSlateColor(*Hovered2 ? FLinearColor(1.f, 0.92f, 0.88f, 0.9f) : FLinearColor(0.63f, 0.52f, 0.5f, 1.0f));
+							})
+						]
+					]
+				]
+			]
 		];
 
 	TSharedRef<SUniformGridPanel> Grid = SNew(SUniformGridPanel).SlotPadding(FMargin(8.f));
 	Grid->AddSlot(0, 0)[FirstChapter];
-	for (int32 Index = 1; Index < 10; ++Index)
+	Grid->AddSlot(1, 0)[SecondChapter];
+	for (int32 Index = 2; Index < 10; ++Index)
 	{
 		Grid->AddSlot(Index % 5, Index / 5)[MakeLockedTile(Index + 1)];
 	}
@@ -240,7 +314,7 @@ void SNWSStoryChapters::Construct(const FArguments& InArgs)
 			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0.f, 7.f, 0.f, 0.f)
 			[
 				SNew(STextBlock)
-				.Text(FText::FromString(TEXT("10 ГЛАВ  •  ДОСТУПНА ТОЛЬКО ПЕРВАЯ")))
+				.Text(FText::FromString(TEXT("10 ГЛАВ  •  ДОСТУПНЫ ГЛАВЫ 01–02")))
 				.Font(StoryFont("Regular", 11.5f, 140))
 				.ColorAndOpacity(FSlateColor(FLinearColor(0.48f, 0.10f, 0.09f, 1.0f)))
 			]
@@ -292,9 +366,26 @@ void SNWSStoryChapters::Construct(const FArguments& InArgs)
 		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Top).Padding(0.f, 34.f, 54.f, 0.f)
 		[
 			SNew(STextBlock)
-			.Text(FText::FromString(TEXT("ГЛАВА 01 ИЗ 10")))
+			.Text(FText::FromString(TEXT("ГЛАВЫ 01–02 ИЗ 10")))
 			.Font(StoryFont("Bold", 12.f, 180))
 			.ColorAndOpacity(FSlateColor(FLinearColor(0.52f, 0.06f, 0.05f, 1.0f)))
 		]
+		+ SOverlay::Slot().HAlign(HAlign_Fill).VAlign(VAlign_Fill)
+		[
+			SAssignNew(FadeOverlay, SImage)
+			.Image(FCoreStyle::Get().GetBrush("WhiteBrush"))
+			.ColorAndOpacity(FLinearColor(0.f, 0.f, 0.f, 0.f))
+			.Visibility(EVisibility::Collapsed)
+		]
 	];
+}
+
+void SNWSStoryChapters::SetTransitionAlpha(float Alpha)
+{
+	if (FadeOverlay.IsValid())
+	{
+		const float Clamped = FMath::Clamp(Alpha, 0.f, 1.f);
+		FadeOverlay->SetColorAndOpacity(FSlateColor(FLinearColor(0.f, 0.f, 0.f, Clamped)));
+		FadeOverlay->SetVisibility(Clamped > 0.001f ? EVisibility::HitTestInvisible : EVisibility::Collapsed);
+	}
 }

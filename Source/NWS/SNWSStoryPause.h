@@ -19,6 +19,7 @@ public:
 		SLATE_ARGUMENT(float, Sensitivity)
 		SLATE_ARGUMENT(float, MasterVolume)
 		SLATE_ARGUMENT(float, FieldOfView)
+		SLATE_ARGUMENT(FString, ChapterLabel)
 		SLATE_EVENT(FSimpleDelegate, OnResume)
 		SLATE_EVENT(FSimpleDelegate, OnExit)
 		SLATE_EVENT(FNWSStoryPauseFloat, OnSensitivityChanged)

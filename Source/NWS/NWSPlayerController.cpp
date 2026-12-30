@@ -225,6 +225,12 @@ void ANWSPlayerController::BeginPlay()
 				UGameplayStatics::OpenLevel(this, FName(TEXT("/Game/NWS/Maps/L_StoryForest")), true,
 					TEXT("game=/Script/NWS.NWSStoryGameMode"));
 			}
+			else if (FParse::Param(FCommandLine::Get(), TEXT("NWSDevPark")))
+			{
+				bPlayRequested = true;
+				UGameplayStatics::OpenLevel(this, FName(TEXT("/Game/NWS/Maps/L_StoryPark")), true,
+					TEXT("game=/Script/NWS.NWSStoryGameMode"));
+			}
 		}
 		else if (GetNetMode() == NM_ListenServer && GetWorld()->GetGameState<ANWSMultiplayerGameState>() == nullptr)
 		{
@@ -458,9 +464,9 @@ void ANWSPlayerController::ShowMainMenu()
 
 	// The menu is a compound widget, so focus the actual PLAY button instead.
 	Menu->FocusPlayButton();
-	StartMenuMusic();
+	// Main-menu music was removed intentionally: the menu is now silent.
 
-	UE_LOG(LogNWS, Log, TEXT("NWS: Main menu is ready (version 5.17 ALPHA)."));
+	UE_LOG(LogNWS, Log, TEXT("NWS: Main menu is ready (version 5.18 ALPHA)."));
 }
 
 void ANWSPlayerController::HideMainMenu()
@@ -569,7 +575,7 @@ void ANWSPlayerController::HandlePlay()
 
 void ANWSPlayerController::HandleStory()
 {
-	if (bPlayRequested || bStoryIntroActive || StoryChaptersWidget.IsValid()
+	if (bPlayRequested || bStoryIntroActive || bStoryChapterTransition || StoryChaptersWidget.IsValid()
 		|| ProfileWidget.IsValid() || PlaySetupWidget.IsValid() || !MenuWidget.IsValid())
 	{
 		return;
@@ -611,7 +617,7 @@ void ANWSPlayerController::CloseStoryChaptersPanel()
 
 void ANWSPlayerController::HandleCloseStoryChapters()
 {
-	if (!StoryChaptersWidget.IsValid() || bStoryIntroActive)
+	if (!StoryChaptersWidget.IsValid() || bStoryIntroActive || bStoryChapterTransition)
 	{
 		return;
 	}
@@ -628,8 +634,20 @@ void ANWSPlayerController::HandleCloseStoryChapters()
 
 void ANWSPlayerController::HandleStoryChapterSelected(int32 ChapterIndex)
 {
-	if (ChapterIndex != 0 || bStoryIntroActive || StoryIntroWidget.IsValid())
+	if ((ChapterIndex != 0 && ChapterIndex != 1) || bStoryIntroActive || StoryIntroWidget.IsValid() || bStoryChapterTransition)
 	{
+		return;
+	}
+	if (ChapterIndex == 1)
+	{
+		bStoryChapterTransition = true;
+		StoryTransitionChapter = 1;
+		StoryChapterTransitionElapsed = 0.f;
+		if (StoryChaptersWidget.IsValid())
+		{
+			StoryChaptersWidget->SetTransitionAlpha(0.f);
+		}
+		UE_LOG(LogNWS, Log, TEXT("NWS STORY: chapter II selected; fading to black."));
 		return;
 	}
 	CloseStoryChaptersPanel();
@@ -656,6 +674,29 @@ void ANWSPlayerController::HandleStoryChapterSelected(int32 ChapterIndex)
 	SetInputMode(InputMode);
 	bShowMouseCursor = false;
 	UE_LOG(LogNWS, Log, TEXT("NWS STORY: chapter I selected; beginning VHS intro."));
+}
+
+void ANWSPlayerController::TickStoryChapterTransition(float DeltaSeconds)
+{
+	StoryChapterTransitionElapsed += DeltaSeconds;
+	const float FadeOutSeconds = 0.85f;
+	if (StoryChaptersWidget.IsValid())
+	{
+		StoryChaptersWidget->SetTransitionAlpha(FMath::Clamp(StoryChapterTransitionElapsed / FadeOutSeconds, 0.f, 1.f));
+	}
+	if (StoryChapterTransitionElapsed < FadeOutSeconds + 0.15f || StoryTransitionChapter != 1)
+	{
+		return;
+	}
+
+	bStoryChapterTransition = false;
+	StoryTransitionChapter = -1;
+	CloseStoryChaptersPanel();
+	HideMainMenu();
+	bPlayRequested = true;
+	UE_LOG(LogNWS, Log, TEXT("NWS STORY: opening chapter II 'никого нет.' at Victory Park."));
+	UGameplayStatics::OpenLevel(this, FName(TEXT("/Game/NWS/Maps/L_StoryPark")), true,
+		TEXT("game=/Script/NWS.NWSStoryGameMode"));
 }
 
 void ANWSPlayerController::PlayStoryTypeSound()
@@ -1689,6 +1730,11 @@ void ANWSPlayerController::Tick(float DeltaSeconds)
 	if (bStoryIntroActive)
 	{
 		UpdateStoryIntro(DeltaSeconds);
+	}
+	if (bStoryChapterTransition)
+	{
+		TickStoryChapterTransition(DeltaSeconds);
+		return;
 	}
 
 	if (bInGameplay && GetNetMode() != NM_Standalone)

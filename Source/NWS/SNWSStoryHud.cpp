@@ -203,17 +203,21 @@ int32 SNWSStoryHud::OnPaint(
 	// Very quiet chapter / control captions, leaving the scene uncluttered.
 	if (CrossAlpha > 0.01f)
 	{
-		const FString ControlsText = Snapshot.bForestMode
+		const FString ControlsText = Snapshot.bParkMode
+			? FString(TEXT("WASD — идти     SHIFT — бежать     ПРОБЕЛ — прыжок     ESC — пауза"))
+			: Snapshot.bForestMode
 			? FString(TEXT("WASD — идти     SHIFT — бежать     ПРОБЕЛ — прыжок     ESC — пауза"))
 			: Snapshot.bHouseMode
 			? FString(TEXT("WASD — идти     SHIFT — бежать     ПРОБЕЛ — прыжок     F — поднять     ПКМ — зажать и отпустить (бросок)     ESC — пауза"))
 			: FString(TEXT("WASD — идти     МЫШЬ — смотреть     F — взаимодействовать     ESC — пауза"));
 		const FSlateFontInfo TitleFont = HudFont("Bold", 11.f, 180);
 		const FSlateFontInfo ControlFont = HudFont("Regular", 11.f, 85);
-		const FString TitleText(TEXT("ГЛАВА I  /  ЭТИ СНЫ"));
+		const FString TitleText = Snapshot.bParkMode
+			? FString(TEXT("ГЛАВА II  /  НИКОГО НЕТ."))
+			: FString(TEXT("ГЛАВА I  /  ЭТИ СНЫ"));
 		const float ControlsY = static_cast<float>(Size.Y) - 56.f;
 		const float ControlsW = static_cast<float>(Size.X) - 104.f;
-		if (Snapshot.bHouseMode)
+		if (Snapshot.bHouseMode || Snapshot.bParkMode)
 		{
 			// The house moves from bright walls to dark rooms, so use white lettering with a shadow.
 			FSlateDrawElement::MakeText(OutDrawElements, LayerId + 1,
@@ -238,6 +242,34 @@ int32 SNWSStoryHud::OnPaint(
 				RectGeo(52.f, ControlsY, ControlsW, 26.f), ControlsText, ControlFont, ESlateDrawEffect::None,
 				FLinearColor(0.035f, 0.04f, 0.055f, 0.60f * CrossAlpha));
 		}
+		if (Snapshot.bParkMode)
+		{
+			const FString LocationText = TEXT("ПАРК ПОБЕДЫ  /  МОЗДОК");
+			const FSlateFontInfo LocationFont = HudFont("Bold", 11.f, 170);
+			const float LocationW = static_cast<float>(MeasureHudText(LocationText, LocationFont).X) + 14.f;
+			FSlateDrawElement::MakeText(OutDrawElements, LayerId + 1,
+				RectGeo(static_cast<float>(Size.X) - 52.f - LocationW, 34.f, LocationW, 26.f), LocationText, LocationFont,
+				ESlateDrawEffect::None, FLinearColor(0.78f, 0.80f, 0.82f, 0.72f * CrossAlpha));
+		}
+	}
+
+	// Chapter II: a single quiet subtitle after the foggy park fades in.
+	if (Snapshot.bParkMode && Snapshot.ParkSubtitleAlpha > 0.001f && !Snapshot.ParkSubtitle.IsEmpty())
+	{
+		const float A = FMath::Clamp(Snapshot.ParkSubtitleAlpha, 0.f, 1.f);
+		const FString Speaker = TEXT("САРМАТ");
+		const FSlateFontInfo SpeakerFont = HudFont("Bold", 10.5f, 220);
+		const FSlateFontInfo SubtitleFont = HudFont("Italic", 27.f, 45);
+		const FVector2D SubtitleSize = MeasureHudText(Snapshot.ParkSubtitle, SubtitleFont);
+		const float PlateW = FMath::Min(static_cast<float>(Size.X) - 80.f,
+			FMath::Max(static_cast<float>(SubtitleSize.X) + 180.f, 420.f));
+		const float PlateY = static_cast<float>(Size.Y) - 186.f;
+		Fill(LayerId + 7, CenterX - PlateW * 0.5f, PlateY, PlateW, 104.f, FLinearColor(0.f, 0.f, 0.f, 0.58f * A));
+		Fill(LayerId + 7, CenterX - 34.f, PlateY, 68.f, 2.f, FLinearColor(0.62f, 0.50f, 0.42f, 0.75f * A));
+		DrawCenteredText(LayerId + 8, Speaker, SpeakerFont, CenterX, PlateY + 21.f,
+			FLinearColor(0.78f, 0.71f, 0.66f, 0.84f * A));
+		DrawCenteredText(LayerId + 9, Snapshot.ParkSubtitle, SubtitleFont, CenterX, PlateY + 62.f,
+			FLinearColor(0.97f, 0.95f, 0.90f, 0.97f * A));
 	}
 
 	// School-morning objective panel in the top-right corner.

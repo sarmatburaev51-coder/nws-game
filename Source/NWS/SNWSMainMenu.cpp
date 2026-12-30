@@ -175,8 +175,6 @@ void SNWSMainMenu::Construct(const FArguments& InArgs)
 	OnHoverSound = InArgs._OnHoverSound;
 	BackdropBrush = InArgs._BackdropBrush;
 
-	const FMenuButtonParts PlayParts = MakeMenuButton(
-		FText::FromString(TEXT("\u0418\u0413\u0420\u0410\u0422\u042C")), OnPlay, OnHoverSound);
 	const FMenuButtonParts ProfileParts = MakeMenuButton(
 		FText::FromString(TEXT("\u041F\u0420\u041E\u0424\u0418\u041B\u042C")), OnProfile, OnHoverSound);
 	const FMenuButtonParts ExitParts = MakeMenuButton(
@@ -190,8 +188,8 @@ void SNWSMainMenu::Construct(const FArguments& InArgs)
 		OnStory, OnHoverSound, 196.f, 42.f, 11.5f);
 	const TSharedRef<SWidget> StoryButton = StoryParts.Root;
 
-	PlayButton = PlayParts.Button;
-	const TSharedRef<SWidget> PlayButtonRoot = PlayParts.Root;
+	// Single-player role selection was removed; keyboard focus now lands on story mode.
+	PlayButton = StoryParts.Button;
 	const TSharedRef<SWidget> ProfileButtonRoot = ProfileParts.Root;
 	const TSharedRef<SWidget> ExitButtonRoot = ExitParts.Root;
 
@@ -329,13 +327,6 @@ void SNWSMainMenu::Construct(const FArguments& InArgs)
 			.AutoHeight()
 			.Padding(0.f, 24.f, 0.f, 0.f)
 			[
-				PlayButtonRoot
-			]
-
-			+ SVerticalBox::Slot()
-			.AutoHeight()
-			.Padding(0.f, 10.f, 0.f, 0.f)
-			[
 				SNew(SHorizontalBox)
 				+ SHorizontalBox::Slot()
 				.AutoWidth()
@@ -389,7 +380,7 @@ void SNWSMainMenu::Construct(const FArguments& InArgs)
 				[
 					SNew(STextBlock)
 					.Text(FText::FromString(
-						TEXT("\u0412\u042B\u0416\u0418\u0412\u0428\u0418\u0425: 9   \u2022   \u0423\u0411\u0418\u0419\u0426: 1")))
+						TEXT("\u0421\u042E\u0416\u0415\u0422   \u2022   \u041C\u0423\u041B\u042C\u0422\u0418\u041F\u041B\u0415\u0415\u0420   \u2022   \u0418\u041D\u0422\u0415\u0420\u041D\u0415\u0422-\u041A\u041E\u0414")))
 					.Font(MenuFont("Regular", 12.f, 120))
 					.ColorAndOpacity(FSlateColor(MenuRedDim))
 				]
@@ -409,7 +400,7 @@ void SNWSMainMenu::Construct(const FArguments& InArgs)
 			[
 				SNew(STextBlock)
 				.Text(FText::FromString(
-			TEXT("\u0412\u0415\u0420\u0421\u0418\u042F 5.17 ALPHA")))
+			TEXT("\u0412\u0415\u0420\u0421\u0418\u042F 5.18 ALPHA")))
 				.Font(MenuFont("Bold", 15.f, 180))
 				.ColorAndOpacity(FSlateColor(MenuAccentBright))
 			]

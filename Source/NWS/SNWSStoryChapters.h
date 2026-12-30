@@ -6,7 +6,9 @@
 
 DECLARE_DELEGATE_OneParam(FNWSStoryChapterSelected, int32);
 
-/** Chapter picker for story mode. Ten chapters are listed; only chapter I is available. */
+class SImage;
+
+/** Chapter picker for story mode. Ten chapters are listed; chapters I and II are available. */
 class SNWSStoryChapters : public SCompoundWidget
 {
 public:
@@ -18,10 +20,12 @@ public:
 	SLATE_END_ARGS()
 
 	void Construct(const FArguments& InArgs);
+	void SetTransitionAlpha(float Alpha);
 
 private:
 	FNWSStoryChapterSelected OnChapterSelected;
 	FSimpleDelegate OnBack;
 	FSimpleDelegate OnUiHover;
 	FSimpleDelegate OnUiClick;
+	TSharedPtr<SImage> FadeOverlay;
 };

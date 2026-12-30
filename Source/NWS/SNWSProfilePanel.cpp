@@ -284,7 +284,7 @@ void SNWSProfilePanel::Construct(const FArguments& InArgs)
 							.VAlign(VAlign_Center)
 							[
 								SNew(STextBlock)
-							.Text(FText::FromString(TEXT("\u0412\u0415\u0420\u0421\u0418\u042F 5.17 ALPHA")))
+							.Text(FText::FromString(TEXT("\u0412\u0415\u0420\u0421\u0418\u042F 5.18 ALPHA")))
 								.Font(PanelFont("Bold", 12.f, 150))
 								.ColorAndOpacity(FSlateColor(PanelAccentBright))
 							]

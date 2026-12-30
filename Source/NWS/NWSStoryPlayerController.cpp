@@ -176,6 +176,11 @@ void ANWSStoryPlayerController::BeginPlay()
 		BeginForestScene();
 		return;
 	}
+	if (LevelName == TEXT("L_StoryPark"))
+	{
+		BeginParkScene();
+		return;
+	}
 
 	BuildStoryWorld();
 	SpawnStoryPawn();
@@ -216,7 +221,8 @@ void ANWSStoryPlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason
 void ANWSStoryPlayerController::StopStoryAudio()
 {
 	for (UAudioComponent* Audio : { WindAudio.Get(), TensionAudio.Get(), KillMusicAudio.Get(), PantAudio.Get(), HouseThemeAudio.Get(),
-		HouseThemeDistortedAudio.Get(), SchoolPianoAudio.Get(), SlenderStaticAudio.Get(), ForestWindAudio.Get() })
+		HouseThemeDistortedAudio.Get(), SchoolPianoAudio.Get(), SlenderStaticAudio.Get(), ForestWindAudio.Get(),
+		ParkMusicAudio.Get(), ParkWindAudio.Get() })
 	{
 		if (Audio)
 		{
@@ -233,6 +239,8 @@ void ANWSStoryPlayerController::StopStoryAudio()
 	SchoolPianoAudio = nullptr;
 	SlenderStaticAudio = nullptr;
 	ForestWindAudio = nullptr;
+	ParkMusicAudio = nullptr;
+	ParkWindAudio = nullptr;
 }
 
 void ANWSStoryPlayerController::BuildStoryWorld()
@@ -734,6 +742,11 @@ void ANWSStoryPlayerController::Tick(float DeltaSeconds)
 	}
 	if (bPauseMenuOpen)
 	{
+		return;
+	}
+	if (bParkMode)
+	{
+		TickPark(DeltaSeconds);
 		return;
 	}
 	if (bForestMode)

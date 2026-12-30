@@ -107,6 +107,7 @@ private:
 	void HandleCloseStoryChapters();
 	void CloseStoryChaptersPanel();
 	void HandleStoryChapterSelected(int32 ChapterIndex);
+	void TickStoryChapterTransition(float DeltaSeconds);
 	void UpdateStoryIntro(float DeltaSeconds);
 	void FinishStoryIntro();
 	void PlayStoryTypeSound();
@@ -261,6 +262,9 @@ private:
 	float StoryIntroElapsed = 0.f;
 	int32 StoryIntroTypedChars = 0;
 	int32 StoryIntroTypeCursor = 0;
+	bool bStoryChapterTransition = false;
+	int32 StoryTransitionChapter = -1;
+	float StoryChapterTransitionElapsed = 0.f;
 	bool bInGameplay = false;
 	bool bProfileAnnounced = false;
 	FString MultiplayerRoleId;

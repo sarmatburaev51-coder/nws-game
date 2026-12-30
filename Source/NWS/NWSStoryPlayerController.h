@@ -82,6 +82,9 @@ struct FStoryHudSnapshot
 	bool bForestMode = false;
 	UTexture2D* ForestStaticTexture = nullptr;
 	float ForestStaticAlpha = 0.f;
+	bool bParkMode = false;
+	FString ParkSubtitle;
+	float ParkSubtitleAlpha = 0.f;
 };
 
 /**
@@ -159,6 +162,11 @@ private:
 	void TriggerForestFinale();
 	void FinishForestFinale();
 	FVector ChooseForestRevealPoint() const;
+	void BeginParkScene();
+	void BuildParkWorld();
+	void SpawnParkPawn();
+	void TickPark(float DeltaSeconds);
+	void UpdateParkHudSnapshot();
 
 	UPROPERTY()
 	TObjectPtr<ANWSStoryPawn> StoryPawn;
@@ -264,6 +272,21 @@ private:
 
 	UPROPERTY()
 	TObjectPtr<UInstancedStaticMeshComponent> ForestGroundPatches;
+
+	UPROPERTY()
+	TObjectPtr<UInstancedStaticMeshComponent> ParkTrunks;
+
+	UPROPERTY()
+	TObjectPtr<UInstancedStaticMeshComponent> ParkTrees;
+
+	UPROPERTY()
+	TObjectPtr<AActor> ParkInstancesActor;
+
+	UPROPERTY()
+	TObjectPtr<UAudioComponent> ParkMusicAudio;
+
+	UPROPERTY()
+	TObjectPtr<UAudioComponent> ParkWindAudio;
 
 	UPROPERTY()
 	TArray<TObjectPtr<UTexture2D>> ForestStaticTextures;
@@ -427,6 +450,11 @@ private:
 	bool bDevForestAuto = false;
 	TMap<FIntPoint, int32> ForestCellEpochs;
 	TSet<FIntPoint> ForestActiveCells;
+	// Chapter II — empty Victory Park in Mozdok.
+	bool bParkMode = false;
+	float ParkTime = 0.f;
+	float ParkFadeAlpha = 1.f;
+	float ParkLogAccum = 0.f;
 	FString HouseCheatBuffer;
 	FString ForestCheatBuffer;
 };

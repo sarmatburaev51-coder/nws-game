@@ -172,7 +172,9 @@ void SNWSStoryPause::Construct(const FArguments& InArgs)
 						+ SVerticalBox::Slot().AutoHeight()
 						[
 							SNew(STextBlock)
-							.Text(FText::FromString(TEXT("СЮЖЕТНЫЙ РЕЖИМ  /  ГЛАВА I  /  ЭТИ СНЫ")))
+				.Text(FText::FromString(InArgs._ChapterLabel.IsEmpty()
+					? FString(TEXT("СЮЖЕТНЫЙ РЕЖИМ  /  ГЛАВА I  /  ЭТИ СНЫ"))
+					: InArgs._ChapterLabel))
 							.Font(StoryPauseFont("Bold", 10.5f, 180))
 							.ColorAndOpacity(FSlateColor(StoryPauseDim))
 						]
