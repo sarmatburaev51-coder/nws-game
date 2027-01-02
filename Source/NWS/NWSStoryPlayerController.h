@@ -21,6 +21,7 @@ class AExponentialHeightFog;
 class APointLight;
 class APostProcessVolume;
 class UInstancedStaticMeshComponent;
+class UStaticMeshComponent;
 
 /** Quest items for the school-morning sequence. */
 enum class EHouseQuestItem : uint8
@@ -85,6 +86,12 @@ struct FStoryHudSnapshot
 	bool bParkMode = false;
 	FString ParkSubtitle;
 	float ParkSubtitleAlpha = 0.f;
+	FString ParkObjective;
+	float ParkObjectiveAlpha = 0.f;
+	bool bParkCaughtEnding = false;
+	bool bParkEntityHunting = false;
+	float ParkGlitchTime = 0.f;
+	TArray<FVector2D> ParkGlitchAnchors;
 };
 
 /**
@@ -167,6 +174,11 @@ private:
 	void SpawnParkPawn();
 	void TickPark(float DeltaSeconds);
 	void UpdateParkHudSnapshot();
+	void SpawnParkEntity();
+	void TickParkEntity(float DeltaSeconds);
+	void UpdateParkAura();
+	void UpdateParkStickPose();
+	void BeginParkCaught();
 
 	UPROPERTY()
 	TObjectPtr<ANWSStoryPawn> StoryPawn;
@@ -287,6 +299,18 @@ private:
 
 	UPROPERTY()
 	TObjectPtr<UAudioComponent> ParkWindAudio;
+
+	UPROPERTY()
+	TObjectPtr<AActor> ParkStickActor;
+
+	UPROPERTY()
+	TArray<TObjectPtr<UStaticMeshComponent>> ParkAuraParts;
+
+	UPROPERTY()
+	TArray<TObjectPtr<UStaticMeshComponent>> ParkStickLimbs;
+
+	UPROPERTY()
+	TArray<TObjectPtr<UStaticMeshComponent>> ParkStickJoints;
 
 	UPROPERTY()
 	TArray<TObjectPtr<UTexture2D>> ForestStaticTextures;
@@ -455,6 +479,15 @@ private:
 	float ParkTime = 0.f;
 	float ParkFadeAlpha = 1.f;
 	float ParkLogAccum = 0.f;
+	bool bParkEntityHunting = false;
+	bool bParkCaught = false;
+	float ParkCaughtElapsed = 0.f;
+	float ParkEntityHeading = -1.f;
+	float ParkEntityAuraTime = 0.f;
+	float ParkEntityWalkPhase = 0.f;
+	TArray<FVector> ParkAuraBaseLocations;
+	TArray<FVector> ParkAuraBaseScales;
+	TArray<FVector> ParkStickAnchors;
 	FString HouseCheatBuffer;
 	FString ForestCheatBuffer;
 };

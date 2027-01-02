@@ -149,6 +149,23 @@ int32 SNWSStoryHud::OnPaint(
 
 	if (Snapshot.bEnding)
 	{
+		if (Snapshot.bParkCaughtEnding)
+		{
+			Fill(LayerId, 0.f, 0.f, static_cast<float>(Size.X), static_cast<float>(Size.Y), FLinearColor(0.f, 0.f, 0.f, 1.f));
+			const float Raw = FMath::Clamp(Snapshot.EndingAlpha, 0.f, 1.f);
+			const float TextAlpha = FMath::Clamp((Raw - 0.26f) / 0.48f, 0.f, 1.f);
+			const float CX = static_cast<float>(Size.X) * 0.5f;
+			const float CY = static_cast<float>(Size.Y) * 0.47f;
+			Fill(LayerId + 2, CX - 112.f, CY - 88.f, 224.f, 2.f, FLinearColor(0.62f, 0.08f, 0.06f, 0.85f * TextAlpha));
+			DrawCenteredText(LayerId + 3, TEXT("ГЛАВА II  /  НИКОГО НЕТ."), HudFont("Bold", 12.f, 240), CX, CY - 55.f,
+				FLinearColor(0.62f, 0.17f, 0.14f, 0.88f * TextAlpha));
+			DrawCenteredText(LayerId + 4, TEXT("на этом пока всё"), HudFont("Italic", 44.f, 20), CX, CY + 22.f,
+				FLinearColor(0.96f, 0.94f, 0.90f, TextAlpha));
+			DrawCenteredText(LayerId + 5, TEXT("ESC  —  В МЕНЮ"), HudFont("Bold", 11.f, 190), CX, static_cast<float>(Size.Y) - 52.f,
+				FLinearColor(0.55f, 0.55f, 0.55f, 0.72f * TextAlpha));
+			return LayerId + 8;
+		}
+
 		// Chapter one closing card: black, a narrow red rule, a quiet title slide-in.
 		Fill(LayerId, 0.f, 0.f, static_cast<float>(Size.X), static_cast<float>(Size.Y),
 			FLinearColor(0.f, 0.f, 0.f, 1.f));
@@ -251,6 +268,20 @@ int32 SNWSStoryHud::OnPaint(
 				RectGeo(static_cast<float>(Size.X) - 52.f - LocationW, 34.f, LocationW, 26.f), LocationText, LocationFont,
 				ESlateDrawEffect::None, FLinearColor(0.78f, 0.80f, 0.82f, 0.72f * CrossAlpha));
 		}
+	}
+
+	// Chapter II objective: intentionally just three question marks.
+	if (Snapshot.bParkMode && Snapshot.ParkObjectiveAlpha > 0.001f && !Snapshot.ParkObjective.IsEmpty())
+	{
+		const float A = FMath::Clamp(Snapshot.ParkObjectiveAlpha, 0.f, 1.f);
+		Fill(LayerId + 1, 52.f, 76.f, 268.f, 94.f, FLinearColor(0.015f, 0.02f, 0.035f, 0.62f * A));
+		Fill(LayerId + 2, 52.f, 76.f, 3.f, 94.f, FLinearColor(0.72f, 0.26f, 0.20f, 0.90f * A));
+		FSlateDrawElement::MakeText(OutDrawElements, LayerId + 2, RectGeo(72.f, 86.f, 220.f, 22.f),
+			TEXT("ЦЕЛЬ"), HudFont("Bold", 10.5f, 240), ESlateDrawEffect::None,
+			FLinearColor(0.70f, 0.72f, 0.76f, 0.80f * A));
+		FSlateDrawElement::MakeText(OutDrawElements, LayerId + 3, RectGeo(70.f, 108.f, 232.f, 52.f),
+			Snapshot.ParkObjective, HudFont("Black", 34.f, 120), ESlateDrawEffect::None,
+			FLinearColor(0.95f, 0.93f, 0.88f, 0.96f * A));
 	}
 
 	// Chapter II: a single quiet subtitle after the foggy park fades in.
@@ -471,6 +502,61 @@ int32 SNWSStoryHud::OnPaint(
 			FLinearColor(0.015f, 0.015f, 0.018f, 0.78f));
 		DrawCenteredText(LayerId + 9, HoldText, HoldFont, CenterX, BarY - 22.f,
 			FLinearColor(0.97f, 0.96f, 0.92f, 0.98f));
+	}
+
+	// Chapter II: colour glitch fragments strictly around the Безымянный's body.
+	if (Snapshot.bParkMode && Snapshot.ParkGlitchAnchors.Num() > 0 && Snapshot.FadeAlpha < 0.98f)
+	{
+		static const FLinearColor GlitchPalette[5] = {
+			FLinearColor(0.10f, 1.00f, 0.22f, 1.f),
+			FLinearColor(1.00f, 0.82f, 0.08f, 1.f),
+			FLinearColor(1.00f, 0.10f, 0.06f, 1.f),
+			FLinearColor(0.12f, 0.82f, 1.00f, 1.f),
+			FLinearColor(0.12f, 0.32f, 1.00f, 1.f)
+		};
+		auto Hash01 = [](uint32 V) -> float
+		{
+			V ^= V >> 16; V *= 0x7feb352du; V ^= V >> 15; V *= 0x846ca68bu; V ^= V >> 16;
+			return static_cast<float>(V & 0x00FFFFFFu) / 16777215.f;
+		};
+		const int32 Step = FMath::FloorToInt(Snapshot.ParkGlitchTime * 14.f);
+		const float Intensity = Snapshot.bParkEntityHunting ? 1.f : 0.82f;
+		const int32 AnchorCount = Snapshot.ParkGlitchAnchors.Num();
+		for (int32 i = 0; i < AnchorCount; ++i)
+		{
+			const FVector2D A = Snapshot.ParkGlitchAnchors[i];
+			const float BaseX = static_cast<float>(A.X) * static_cast<float>(Size.X);
+			const float BaseY = static_cast<float>(A.Y) * static_cast<float>(Size.Y);
+			if (BaseX < -180.f || BaseX > static_cast<float>(Size.X) + 180.f ||
+				BaseY < -180.f || BaseY > static_cast<float>(Size.Y) + 180.f)
+			{
+				continue;
+			}
+			for (int32 k = 0; k < 2; ++k)
+			{
+				const uint32 Seed = static_cast<uint32>(i * 97 + Step * 131 + k * 53 + 17);
+				const float R1 = Hash01(Seed);
+				const float R2 = Hash01(Seed ^ 0x9e3779b9u);
+				const float R3 = Hash01(Seed ^ 0x85ebca6bu);
+				const float R4 = Hash01(Seed ^ 0xc2b2ae35u);
+				if (R1 < 0.18f) { continue; }
+				const float W = 18.f + R3 * 128.f;
+				const float H = 2.f + R4 * 4.5f;
+				const float X = BaseX + (R1 - 0.5f) * (150.f + 90.f * k) - W * 0.5f;
+				const float Y = BaseY + (R2 - 0.5f) * (58.f + 28.f * k);
+				const FLinearColor C = GlitchPalette[(i + Step * 2 + k) % 5];
+				Fill(LayerId + 12 + k, X, Y, W, H,
+					FLinearColor(C.R, C.G, C.B, Intensity * (0.35f + R4 * 0.62f)));
+			}
+			if (i % 5 == 0)
+			{
+				const uint32 Seed = static_cast<uint32>(i * 131 + Step * 59);
+				const float R1 = Hash01(Seed);
+				const float R2 = Hash01(Seed ^ 0x27d4eb2fu);
+				Fill(LayerId + 14, BaseX + (R1 - 0.5f) * 130.f, BaseY + (R2 - 0.5f) * 72.f, 3.f + R1 * 4.f, 8.f + R2 * 20.f,
+					FLinearColor(1.f, 1.f, 1.f, Intensity * (0.28f + R1 * 0.38f)));
+			}
+		}
 	}
 
 	// Analogue TV static gradually taking over the whole screen at the end of the forest.

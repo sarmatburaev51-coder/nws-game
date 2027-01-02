@@ -183,6 +183,16 @@ namespace
 		if (X > 18500.f && X < 27000.f && Y > -27000.f && Y < -7800.f) { return false; }
 		return true;
 	}
+
+	void ParkSetCylinderBetween(UStaticMeshComponent* Component, const FVector& A, const FVector& B, float Thickness)
+	{
+		if (!Component) { return; }
+		const FVector Delta = B - A;
+		const float Length = FMath::Max(1.f, Delta.Size());
+		Component->SetRelativeLocation((A + B) * 0.5f);
+		Component->SetRelativeRotation(FRotationMatrix::MakeFromZ(Delta / Length).Rotator());
+		Component->SetRelativeScale3D(FVector(Thickness / 100.f, Thickness / 100.f, Length / 100.f));
+	}
 }
 
 void ANWSStoryPlayerController::BuildParkWorld()
@@ -251,11 +261,11 @@ void ANWSStoryPlayerController::BuildParkWorld()
 		if (UExponentialHeightFogComponent* F = Fog->GetComponent())
 		{
 			F->SetMobility(EComponentMobility::Movable);
-			F->SetFogDensity(0.030f);
+			F->SetFogDensity(0.085f);
 			F->SetFogHeightFalloff(0.055f);
-			F->SetFogMaxOpacity(0.72f);
-			F->SetStartDistance(160.f);
-			F->SetFogInscatteringColor(FLinearColor(0.115f, 0.145f, 0.205f, 1.f));
+			F->SetFogMaxOpacity(0.88f);
+			F->SetStartDistance(60.f);
+			F->SetFogInscatteringColor(FLinearColor(0.14f, 0.17f, 0.23f, 1.f));
 		}
 	}
 	if (APostProcessVolume* PP = World->SpawnActor<APostProcessVolume>(APostProcessVolume::StaticClass(), FTransform::Identity, P))
@@ -769,9 +779,16 @@ void ANWSStoryPlayerController::BeginParkScene()
 	ParkTime = 0.f;
 	ParkFadeAlpha = 1.f;
 	ParkLogAccum = 0.f;
+	bParkEntityHunting = false;
+	bParkCaught = false;
+	ParkCaughtElapsed = 0.f;
+	ParkEntityHeading = -1.f;
+	ParkEntityAuraTime = 0.f;
+	ParkEntityWalkPhase = 0.f;
 
 	BuildParkWorld();
 	SpawnParkPawn();
+	SpawnParkEntity();
 	CreateStoryHud();
 	ApplyStorySettings();
 	if (StoryPawn)
@@ -806,6 +823,45 @@ void ANWSStoryPlayerController::UpdateParkHudSnapshot()
 	const float InA = FMath::Clamp((ParkTime - ParkHintStart) / 0.85f, 0.f, 1.f);
 	const float OutA = FMath::Clamp((ParkHintEnd - ParkTime) / 1.3f, 0.f, 1.f);
 	Next.ParkSubtitleAlpha = InA * OutA;
+	Next.ParkObjective = FString(TEXT("???"));
+	Next.ParkObjectiveAlpha = FMath::Clamp((ParkTime - 1.25f) / 0.9f, 0.f, 1.f);
+	Next.bParkEntityHunting = bParkEntityHunting;
+	Next.ParkGlitchTime = ParkEntityAuraTime;
+
+	// Project the stick figure's body anchors into screen space; the glitch bars
+	// are drawn only around these anchors, never across the whole screen.
+	if (ParkStickActor && !bParkCaught)
+	{
+		int32 ViewX = 0, ViewY = 0;
+		GetViewportSize(ViewX, ViewY);
+		if (ViewX > 0 && ViewY > 0)
+		{
+			const FTransform EntityTransform = ParkStickActor->GetActorTransform();
+			for (const FVector& Anchor : ParkStickAnchors)
+			{
+				FVector2D Screen;
+				if (ProjectWorldLocationToScreen(EntityTransform.TransformPosition(Anchor), Screen, false))
+				{
+					const float NX = Screen.X / static_cast<float>(ViewX);
+					const float NY = Screen.Y / static_cast<float>(ViewY);
+					if (NX > -0.5f && NX < 1.5f && NY > -0.5f && NY < 1.5f)
+					{
+						Next.ParkGlitchAnchors.Add(FVector2D(NX, NY));
+					}
+				}
+			}
+		}
+	}
+	if (bParkCaught)
+	{
+		Next.bEnding = true;
+		Next.bParkCaughtEnding = true;
+		Next.bParkEntityHunting = true;
+		Next.EndingAlpha = FMath::Clamp(ParkCaughtElapsed / 1.8f, 0.f, 1.f);
+		Next.CrosshairAlpha = 0.f;
+		Next.ParkSubtitleAlpha = 0.f;
+		Next.ParkObjectiveAlpha = 0.f;
+	}
 	HudSnapshot = Next;
 }
 
@@ -815,6 +871,22 @@ void ANWSStoryPlayerController::TickPark(float DeltaSeconds)
 	ParkFadeAlpha = 1.f - FMath::Clamp((ParkTime - 0.15f) / ParkFadeSeconds, 0.f, 1.f);
 	if (!StoryPawn || !StoryHudWidget.IsValid())
 	{
+		return;
+	}
+	ParkEntityAuraTime += DeltaSeconds;
+	UpdateParkAura();
+	if (bParkCaught)
+	{
+		ParkCaughtElapsed += DeltaSeconds;
+		UpdateParkHudSnapshot();
+		StoryHudWidget->Invalidate(EInvalidateWidgetReason::Paint);
+		return;
+	}
+	TickParkEntity(DeltaSeconds);
+	if (bParkCaught)
+	{
+		UpdateParkHudSnapshot();
+		StoryHudWidget->Invalidate(EInvalidateWidgetReason::Paint);
 		return;
 	}
 
@@ -852,4 +924,292 @@ void ANWSStoryPlayerController::TickPark(float DeltaSeconds)
 
 	UpdateParkHudSnapshot();
 	StoryHudWidget->Invalidate(EInvalidateWidgetReason::Paint);
+}
+
+// The unnamed one: a connected black stick colossus with jointed limbs and a
+// procedural walk/run cycle. It is smaller than the Ferris wheel (about 19 m),
+// patrols the main alley, sees the player inside four metres and then runs.
+void ANWSStoryPlayerController::SpawnParkEntity()
+{
+	UWorld* World = GetWorld();
+	if (!World) { return; }
+	UStaticMesh* Cube = ParkMesh(TEXT("/Engine/BasicShapes/Cube.Cube"));
+	UStaticMesh* Cylinder = ParkMesh(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
+	UStaticMesh* Sphere = ParkMesh(TEXT("/Engine/BasicShapes/Sphere.Sphere"));
+	UStaticMesh* Cone = ParkMesh(TEXT("/Engine/BasicShapes/Cone.Cone"));
+	UMaterialInterface* Black = ParkMat(TEXT("M_StoryPlastic"));
+	if (!Cube || !Cylinder || !Sphere || !Cone || !Black) { return; }
+
+	const float StartX = -26700.f;
+	const float EntityScale = 0.15f;
+	FActorSpawnParameters P;
+	P.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	P.ObjectFlags |= RF_Transient;
+	AActor* Root = World->SpawnActor<AActor>(AActor::StaticClass(),
+		FTransform(FRotator(0.f, 180.f, 0.f), FVector(StartX, 0.f, 0.f)), P);
+	if (!Root) { return; }
+	Root->SetActorScale3D(FVector(EntityScale));
+	USceneComponent* RootScene = NewObject<USceneComponent>(Root, TEXT("ParkStickRoot"));
+	RootScene->SetMobility(EComponentMobility::Movable);
+	Root->SetRootComponent(RootScene);
+	RootScene->RegisterComponent();
+	Root->AddInstanceComponent(RootScene);
+	// Assigning a freshly created component as the root resets the actor transform
+	// to the component's relative origin; restore the intended spawn placement.
+	Root->SetActorLocation(FVector(StartX, 0.f, 0.f));
+	Root->SetActorRotation(FRotator(0.f, 180.f, 0.f));
+	Root->SetActorScale3D(FVector(EntityScale));
+
+	auto AddPart = [&](UStaticMesh* Mesh, UMaterialInterface* Material, const FVector& Loc,
+		const FVector& Scale, const FRotator& Rot, bool bShadow) -> UStaticMeshComponent*
+	{
+		UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(Root, NAME_None, RF_Transient);
+		C->SetMobility(EComponentMobility::Movable);
+		C->SetStaticMesh(Mesh);
+		if (Material) { C->SetMaterial(0, Material); }
+		C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		C->SetCastShadow(bShadow);
+		C->SetupAttachment(RootScene);
+		C->SetRelativeLocation(Loc);
+		C->SetRelativeRotation(Rot);
+		C->SetRelativeScale3D(Scale);
+		Root->AddInstanceComponent(C);
+		C->RegisterComponent();
+		return C;
+	};
+	auto MakeBeam = [&](const FVector& A, const FVector& B, float Thickness, UMaterialInterface* Mat) -> UStaticMeshComponent*
+	{
+		UStaticMeshComponent* C = AddPart(Cylinder, Mat, FVector::ZeroVector, FVector::OneVector, FRotator::ZeroRotator, true);
+		ParkSetCylinderBetween(C, A, B, Thickness);
+		return C;
+	};
+	auto Ball = [&](float X, float Y, float Z, float RX, float RY, float RZ, UMaterialInterface* Mat)
+	{
+		return AddPart(Sphere, Mat, FVector(X, Y, Z), FVector(RX * 2.f / 100.f, RY * 2.f / 100.f, RZ * 2.f / 100.f),
+			FRotator::ZeroRotator, true);
+	};
+	auto ConeLocal = [&](float X, float Y, float Z, float Radius, float Height, UMaterialInterface* Mat)
+	{
+		return AddPart(Cone, Mat, FVector(X, Y, Z), FVector(Radius * 2.f / 100.f, Radius * 2.f / 100.f, Height / 100.f),
+			FRotator::ZeroRotator, true);
+	};
+
+	// Torso, shoulders and neck — all round cylinders overlapping at the joints.
+	MakeBeam(FVector(0, 0, 3920), FVector(0, 0, 8480), 260.f, Black);
+	MakeBeam(FVector(0, -1600, 8420), FVector(0, 1600, 8420), 245.f, Black);
+	MakeBeam(FVector(0, 0, 8450), FVector(0, 0, 10650), 185.f, Black);
+	Ball(0, 0, 11150, 540, 530, 650, Black);
+	ConeLocal(0, -430, 11690, 190, 570, Black);
+	ConeLocal(0, 420, 11700, 200, 650, Black);
+	ConeLocal(0, 0, 11720, 180, 600, Black);
+	MakeBeam(FVector(0, -500, 11700), FVector(0, -1080, 12500), 80.f, Black);
+	MakeBeam(FVector(0, 430, 11660), FVector(0, 960, 12450), 75.f, Black);
+	MakeBeam(FVector(0, -120, 11720), FVector(0, -330, 12510), 60.f, Black);
+
+	// Animated limbs: 0..5 arms (L upper, forearm, hand; R upper, forearm, hand),
+	// 6..11 legs (L thigh, shin, foot; R thigh, shin, foot).
+	ParkStickLimbs.Reset();
+	for (int32 i = 0; i < 12; ++i)
+	{
+		UStaticMeshComponent* C = AddPart(Cylinder, Black, FVector::ZeroVector, FVector::OneVector, FRotator::ZeroRotator, true);
+		ParkStickLimbs.Add(C);
+	}
+	// Joint caps placed over shoulder/elbow/wrist and hip/knee/ankle seams.
+	ParkStickJoints.Reset();
+	for (int32 i = 0; i < 12; ++i)
+	{
+		UStaticMeshComponent* C = AddPart(Sphere, Black, FVector::ZeroVector, FVector::OneVector, FRotator::ZeroRotator, true);
+		ParkStickJoints.Add(C);
+	}
+
+	// Body anchors in local YZ silhouette space for the HUD glitch pass.
+	ParkStickAnchors = {
+		FVector(0, 0, 11150), FVector(0, 0, 12150), FVector(0, 0, 10250),
+		FVector(0, 0, 9050), FVector(0, 0, 7700), FVector(0, 0, 6200),
+		FVector(0, 0, 4800), FVector(0, 0, 4000),
+		FVector(0, -1750, 8350), FVector(0, 1750, 8350),
+		FVector(0, -4200, 6650), FVector(0, 4200, 6650),
+		FVector(0, -6100, 4200), FVector(0, 6100, 4200),
+		FVector(0, -6800, 3450), FVector(0, 6800, 3450),
+		FVector(0, -700, 4000), FVector(0, 700, 4000),
+		FVector(0, -1450, 2050), FVector(0, 1450, 2050),
+		FVector(0, -2150, 1000), FVector(0, 2150, 1000),
+		FVector(0, -2600, 420), FVector(0, 2600, 420)
+	};
+
+	// World-space glitch fragments attached to the body; they travel with him.
+	TArray<UMaterialInterface*> GlitchMats;
+	for (const TCHAR* MatName : { TEXT("M_StoryFruitGreen"), TEXT("M_StoryButter"), TEXT("M_StoryBookRed"),
+		TEXT("M_StoryGlassWindow"), TEXT("M_StoryBookBlue"), TEXT("M_StoryWarmBulb"), TEXT("M_StoryMist") })
+	{
+		if (UMaterialInterface* M = ParkMat(MatName)) { GlitchMats.Add(M); }
+	}
+	if (GlitchMats.Num() > 0)
+	{
+		FRandomStream Rng(0x51A7);
+		ParkAuraParts.Reset();
+		ParkAuraBaseLocations.Reset();
+		ParkAuraBaseScales.Reset();
+		for (int32 i = 0; i < 72; ++i)
+		{
+			const FVector& Anchor = ParkStickAnchors[Rng.RandRange(0, ParkStickAnchors.Num() - 1)];
+			const FVector RelLoc = Anchor + FVector(Rng.FRandRange(-190.f, 300.f), Rng.FRandRange(-420.f, 420.f), Rng.FRandRange(-330.f, 330.f));
+			const float Width = Rng.FRandRange(70.f, 540.f);
+			const float Height = Rng.FRandRange(6.f, 26.f);
+			const float Depth = Rng.FRandRange(4.f, 18.f);
+			const FRotator RelRot(Rng.FRandRange(-8.f, 8.f), Rng.FRandRange(-12.f, 12.f), Rng.FRandRange(-22.f, 22.f));
+			UStaticMeshComponent* Shard = AddPart(Cube, GlitchMats[Rng.RandRange(0, GlitchMats.Num() - 1)], RelLoc,
+				FVector(Depth / 100.f, Width / 100.f, Height / 100.f), RelRot, false);
+			if (Shard)
+			{
+				ParkAuraParts.Add(Shard);
+				ParkAuraBaseLocations.Add(RelLoc);
+				ParkAuraBaseScales.Add(FVector(Depth / 100.f, Width / 100.f, Height / 100.f));
+			}
+		}
+	}
+
+	ParkStickActor = Root;
+	ParkEntityHeading = -1.f;
+	ParkEntityWalkPhase = 0.f;
+	UpdateParkStickPose();
+	UE_LOG(LogNWS, Log, TEXT("NWS PARK: Безымянный spawn at X=%.0f; rig height 12500 cm, actor scale %.2f (~19 m vs 120.5 m wheel); patrol -33000..2500, sight 400 cm, chase 680 cm/s."),
+		StartX, EntityScale);
+}
+
+void ANWSStoryPlayerController::UpdateParkStickPose()
+{
+	if (!ParkStickActor || ParkStickLimbs.Num() < 12 || ParkStickJoints.Num() < 12) { return; }
+	const bool bHunt = bParkEntityHunting;
+	const float Phase = ParkEntityWalkPhase;
+	const float Stride = bHunt ? 760.f : 480.f;
+	const float LiftAmp = bHunt ? 480.f : 240.f;
+	auto Limb = [&](int32 Index, const FVector& A, const FVector& B, float Thickness)
+	{
+		ParkSetCylinderBetween(ParkStickLimbs[Index], A, B, Thickness);
+	};
+	auto Joint = [&](int32 Index, const FVector& Loc, float Diameter)
+	{
+		UStaticMeshComponent* C = ParkStickJoints[Index];
+		if (C)
+		{
+			C->SetRelativeLocation(Loc);
+			C->SetRelativeScale3D(FVector(Diameter / 100.f));
+		}
+	};
+	for (int32 Side = -1; Side <= 1; Side += 2)
+	{
+		const bool bLeft = Side < 0;
+		// Arms swing opposite to the same-side leg.
+		const float AP = Phase + (bLeft ? PI : 0.f);
+		const float ASwing = FMath::Sin(AP);
+		const float ABend = FMath::Max(0.f, FMath::Cos(AP));
+		const int32 ArmBase = bLeft ? 0 : 3;
+		const FVector Shoulder(0, Side * 1550.f, 8350.f);
+		const FVector Elbow = FVector(0, Side * 4180.f, 6600.f) + FVector(ASwing * Stride * 0.35f, 0.f, ABend * LiftAmp * 0.08f);
+		const FVector Wrist = FVector(0, Side * 6080.f, 4250.f) + FVector(ASwing * Stride * 0.72f, 0.f, -ABend * LiftAmp * 0.10f);
+		const FVector Hand = FVector(0, Side * 7000.f, 3450.f) + FVector(ASwing * Stride * 0.96f, 0.f, -ABend * LiftAmp * 0.14f);
+		Limb(ArmBase, Shoulder, Elbow, 255.f);
+		Limb(ArmBase + 1, Elbow, Wrist, 220.f);
+		Limb(ArmBase + 2, Wrist, Hand, 150.f);
+		Joint(ArmBase, Shoulder, 335.f);
+		Joint(ArmBase + 1, Elbow, 300.f);
+		Joint(ArmBase + 2, Wrist, 235.f);
+
+		const float LP = Phase + (Side > 0 ? PI : 0.f);
+		const float LSwing = FMath::Sin(LP);
+		const float Lift = FMath::Max(0.f, FMath::Cos(LP));
+		const int32 LegBase = bLeft ? 6 : 9;
+		const FVector Hip(0, Side * 520.f, 3980.f);
+		const FVector Knee = FVector(0, Side * 1380.f, 2060.f) + FVector(LSwing * Stride * 0.55f, 0.f, Lift * LiftAmp * 0.42f);
+		const FVector Ankle = FVector(0, Side * 2350.f, 270.f) + FVector(LSwing * Stride, 0.f, Lift * LiftAmp);
+		const FVector Foot = FVector(0, Side * 3000.f, 120.f) + FVector(LSwing * Stride * 1.22f, 0.f, Lift * LiftAmp * 0.9f);
+		Limb(LegBase, Hip, Knee, 265.f);
+		Limb(LegBase + 1, Knee, Ankle, 235.f);
+		Limb(LegBase + 2, Ankle, Foot, 170.f);
+		Joint(LegBase, Hip, 280.f);
+		Joint(LegBase + 1, Knee, 315.f);
+		Joint(LegBase + 2, Ankle, 255.f);
+	}
+	FVector RootLoc = ParkStickActor->GetActorLocation();
+	RootLoc.Z = FMath::Sin(Phase * 2.f) * (bHunt ? 32.f : 14.f);
+	ParkStickActor->SetActorLocation(RootLoc);
+}
+
+void ANWSStoryPlayerController::UpdateParkAura()
+{
+	for (int32 i = 0; i < ParkAuraParts.Num(); ++i)
+	{
+		UStaticMeshComponent* C = ParkAuraParts[i];
+		if (!C || !ParkAuraBaseLocations.IsValidIndex(i) || !ParkAuraBaseScales.IsValidIndex(i)) { continue; }
+		const float Phase = ParkEntityAuraTime * (3.6f + (i % 5) * 0.9f) + i * 1.37f;
+		const FVector Base = ParkAuraBaseLocations[i];
+		const FVector Offset(0.f, FMath::Sin(Phase) * (18.f + (i % 4) * 24.f), FMath::Cos(Phase * 0.71f) * (9.f + (i % 3) * 13.f));
+		C->SetRelativeLocation(Base + Offset);
+		const FVector BaseScale = ParkAuraBaseScales[i];
+		const float Pulse = 0.78f + 0.32f * (0.5f + 0.5f * FMath::Sin(Phase * 1.9f));
+		C->SetRelativeScale3D(FVector(BaseScale.X, BaseScale.Y * Pulse, BaseScale.Z));
+		const bool bFlickerOff = ((i + static_cast<int32>(ParkEntityAuraTime * 8.f)) % 7) == 0;
+		C->SetVisibility(!bFlickerOff);
+	}
+}
+
+void ANWSStoryPlayerController::TickParkEntity(float DeltaSeconds)
+{
+	if (!ParkStickActor || !StoryPawn) { return; }
+	FVector Loc = ParkStickActor->GetActorLocation();
+	const FVector PlayerLoc = StoryPawn->GetActorLocation();
+	const float Distance = FVector2D(PlayerLoc.X - Loc.X, PlayerLoc.Y - Loc.Y).Size();
+	ParkEntityWalkPhase += DeltaSeconds * (bParkEntityHunting ? 8.0f : 4.0f);
+
+	if (!bParkEntityHunting)
+	{
+		const float NextX = FMath::Clamp(Loc.X + ParkEntityHeading * 330.f * DeltaSeconds, -33000.f, 2500.f);
+		if (NextX <= -33000.f) { ParkEntityHeading = 1.f; }
+		else if (NextX >= 2500.f) { ParkEntityHeading = -1.f; }
+		Loc.X = NextX;
+		Loc.Y = 0.f;
+		Loc.Z = 0.f;
+		ParkStickActor->SetActorLocation(Loc);
+		ParkStickActor->SetActorRotation(FRotator(0.f, ParkEntityHeading < 0.f ? 180.f : 0.f, 0.f));
+		if (ParkTime >= 1.f && Distance <= 400.f)
+		{
+			bParkEntityHunting = true;
+			UE_LOG(LogNWS, Log, TEXT("NWS PARK: Безымянный увидел игрока на %.0f cm — бежит за ним!"), Distance);
+		}
+		UpdateParkStickPose();
+		return;
+	}
+
+	FVector2D ToPlayer(PlayerLoc.X - Loc.X, PlayerLoc.Y - Loc.Y);
+	const float CurrentDistance = ToPlayer.Size();
+	if (CurrentDistance > 0.01f)
+	{
+		ToPlayer /= CurrentDistance;
+		Loc += FVector(ToPlayer.X, ToPlayer.Y, 0.f) * 680.f * DeltaSeconds;
+		Loc.Z = 0.f;
+		ParkStickActor->SetActorLocation(Loc);
+		ParkStickActor->SetActorRotation(FRotator(0.f, FMath::RadiansToDegrees(FMath::Atan2(ToPlayer.Y, ToPlayer.X)), 0.f));
+	}
+	UpdateParkStickPose();
+	if (FVector2D(PlayerLoc.X - Loc.X, PlayerLoc.Y - Loc.Y).Size() <= 120.f)
+	{
+		BeginParkCaught();
+	}
+}
+
+void ANWSStoryPlayerController::BeginParkCaught()
+{
+	if (bParkCaught) { return; }
+	bParkCaught = true;
+	ParkCaughtElapsed = 0.f;
+	if (StoryPawn)
+	{
+		if (UCharacterMovementComponent* Movement = StoryPawn->GetCharacterMovement())
+		{
+			Movement->StopMovementImmediately();
+			Movement->MaxWalkSpeed = 0.f;
+		}
+	}
+	UE_LOG(LogNWS, Log, TEXT("NWS PARK: Безымянный догнал игрока. Экран темнеет: «на этом пока всё»."));
 }

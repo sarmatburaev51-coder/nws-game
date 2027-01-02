@@ -466,7 +466,7 @@ void ANWSPlayerController::ShowMainMenu()
 	Menu->FocusPlayButton();
 	// Main-menu music was removed intentionally: the menu is now silent.
 
-	UE_LOG(LogNWS, Log, TEXT("NWS: Main menu is ready (version 5.18 ALPHA)."));
+	UE_LOG(LogNWS, Log, TEXT("NWS: Main menu is ready (version 5.19 ALPHA)."));
 }
 
 void ANWSPlayerController::HideMainMenu()
